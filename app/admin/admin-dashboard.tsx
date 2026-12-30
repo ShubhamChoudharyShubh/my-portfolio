@@ -18,6 +18,7 @@ import { SupabaseMissing } from "@/app/components/supabase-missing";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import {
+  fetchAboutVersions,
   fetchEducation,
   fetchExperience,
   fetchProjects,
@@ -48,15 +49,11 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  User,
   Wrench,
   X,
-  BarChart3,
-  TrendingUp,
-  Globe,
   ExternalLink,
-  Link2,
 } from "lucide-react";
+import { AboutAdmin } from "./components/about-admin";
 import { AnalyticsDashboard } from "./components/analytics-dashboard";
 import { ResumeAdmin } from "./components/resume-admin";
 import { SkillsAdmin } from "./components/skills-admin";
@@ -120,15 +117,6 @@ export function AdminDashboard() {
   const [skillCategories, setSkillCategories] = useState<SkillCategoryWithSkills[]>([]);
   const [resumes, setResumes] = useState<ResumeFull[]>([]);
 
-  const [profileEditId, setProfileEditId] = useState<string | null>(null);
-  const [profileName, setProfileName] = useState("");
-  const [profileTitle, setProfileTitle] = useState("");
-  const [profileBio, setProfileBio] = useState("");
-  const [profileImageUrl, setProfileImageUrl] = useState("");
-
-  const [aboutEditId, setAboutEditId] = useState<string | null>(null);
-  const [aboutDescription, setAboutDescription] = useState("");
-
   const [eduEditId, setEduEditId] = useState<string | null>(null);
   const [eduTitle, setEduTitle] = useState("");
   const [eduInstitute, setEduInstitute] = useState("");
@@ -162,37 +150,14 @@ export function AdminDashboard() {
   const [projSubheading, setProjSubheading] = useState("");
   const [projVisible, setProjVisible] = useState(true);
 
-  const aboutTextRef = useRef<HTMLTextAreaElement>(null);
   const projDescRef = useRef<HTMLTextAreaElement>(null);
 
-  const insertLink = (ref: React.RefObject<HTMLTextAreaElement | null>, setter: (v: string) => void) => {
-    const textarea = ref.current;
-    if (!textarea) return;
-
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const text = textarea.value;
-    const selectedText = text.substring(start, end);
-    const url = window.prompt("Enter URL:", "https://");
-
-    if (url) {
-      const linkHtml = `<a href="${url}">${selectedText || "link"}</a>`;
-      const newText = text.substring(0, start) + linkHtml + text.substring(end);
-      setter(newText);
-      // Reset focus and selection
-      setTimeout(() => {
-        textarea.focus();
-        textarea.setSelectionRange(start + linkHtml.length, start + linkHtml.length);
-      }, 0);
-    }
-  };
   const [activeSection, setActiveSection] = useState("dashboard");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   const navItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { id: "profile", label: "Profile", icon: User },
     { id: "about", label: "About", icon: Info },
     { id: "skills", label: "Skills", icon: Wrench },
     { id: "education", label: "Education", icon: GraduationCap },
@@ -223,9 +188,12 @@ export function AdminDashboard() {
     setBusy(true);
     setBanner(null);
 
-    const [p, a, eduRes, expRes, projRes] = await Promise.allSettled([
-      supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-      supabase.from("about").select("*").order("created_at", { ascending: false }),
+    const [p, aboutRes, eduRes, expRes, projRes] = await Promise.allSettled([
+      supabase
+        .from("profiles")
+        .select("id, name, title, image_url, created_at")
+        .order("created_at", { ascending: false }),
+      fetchAboutVersions(supabase),
       fetchEducation(supabase, false),
       fetchExperience(supabase, false),
       fetchProjects(supabase, false),
@@ -233,7 +201,7 @@ export function AdminDashboard() {
 
     const firstError =
       (p.status === "fulfilled" ? p.value.error : p.reason) ||
-      (a.status === "fulfilled" ? a.value.error : a.reason) ||
+      (aboutRes.status === "rejected" ? aboutRes.reason : null) ||
       (eduRes.status === "rejected" ? eduRes.reason : null) ||
       (expRes.status === "rejected" ? expRes.reason : null) ||
       (projRes.status === "rejected" ? projRes.reason : null) ||
@@ -270,8 +238,8 @@ export function AdminDashboard() {
     if (p.status === "fulfilled") {
       setProfiles((p.value.data ?? []) as ProfileRow[]);
     }
-    if (a.status === "fulfilled") {
-      setAboutRows((a.value.data ?? []) as AboutRow[]);
+    if (aboutRes.status === "fulfilled") {
+      setAboutRows(aboutRes.value);
     }
     if (eduRes.status === "fulfilled") {
       setEducation(eduRes.value);
@@ -375,236 +343,6 @@ export function AdminDashboard() {
     <AnalyticsDashboard supabase={supabase} />
   );
 
-  const renderProfileSection = () => (
-    <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-8 items-start">
-      {/* Left: List */}
-      <div className="space-y-6 order-2 lg:order-1">
-        <Section title="Existing Profiles">
-          <div className="space-y-3">
-            {profiles.map((row) => (
-              <div key={row.id} className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-neutral-900 dark:text-neutral-50">{row.name}</p>
-                  <p className="truncate text-xs text-neutral-600 dark:text-neutral-400">{row.title}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <GhostButton
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setProfileEditId(row.id);
-                      setProfileName(row.name);
-                      setProfileTitle(row.title ?? "");
-                      setProfileBio(row.bio ?? "");
-                      setProfileImageUrl(row.image_url ?? "");
-                    }}
-                  >
-                    Edit
-                  </GhostButton>
-                  <DangerButton
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      if (!supabase || !window.confirm("Delete?")) return;
-                      setBusy(true);
-                      await supabase.from("profiles").delete().eq("id", row.id);
-                      await reload();
-                      await triggerRevalidate();
-                      setBusy(false);
-                    }}
-                  >
-                    Delete
-                  </DangerButton>
-                </div>
-              </div>
-            ))}
-            {profiles.length === 0 && <p className="text-sm text-neutral-500 text-center py-4">No profiles found.</p>}
-          </div>
-        </Section>
-      </div>
-
-      {/* Right: Form */}
-      <div className="order-1 lg:order-2 lg:sticky lg:top-8">
-        <Section
-          title={profileEditId ? "Edit Profile" : "Add Profile"}
-          description="Public identity used on the home page."
-        >
-          <form
-            className="space-y-4"
-            onSubmit={async (ev) => {
-              ev.preventDefault();
-              if (!supabase) return;
-              setBusy(true);
-              setBanner(null);
-              const payload = {
-                name: profileName.trim(),
-                title: profileTitle.trim() || null,
-                bio: profileBio.trim() || null,
-                image_url: profileImageUrl.trim() || null,
-              };
-              const res = profileEditId
-                ? await supabase.from("profiles").update(payload).eq("id", profileEditId)
-                : await supabase.from("profiles").insert(payload);
-              if (res.error) setBanner({ kind: "error", text: res.error.message });
-              else {
-                setBanner({ kind: "success", text: "Profile saved." });
-                setProfileEditId(null);
-                setProfileName("");
-                setProfileTitle("");
-                setProfileBio("");
-                setProfileImageUrl("");
-                await reload();
-                await triggerRevalidate();
-              }
-              setBusy(false);
-            }}
-          >
-            <div className="grid grid-cols-1 gap-4">
-              <Field label="Name">
-                <TextInput value={profileName} onChange={(e) => setProfileName(e.target.value)} required />
-              </Field>
-              <Field label="Title">
-                <TextInput value={profileTitle} onChange={(e) => setProfileTitle(e.target.value)} />
-              </Field>
-              <Field label="Bio (optional lead)">
-                <TextArea value={profileBio} onChange={(e) => setProfileBio(e.target.value)} />
-              </Field>
-              <Field label="Image URL (optional)">
-                <TextInput value={profileImageUrl} onChange={(e) => setProfileImageUrl(e.target.value)} placeholder="/shubham.png or https://…" />
-              </Field>
-            </div>
-            <div className="flex flex-wrap gap-2 pt-2">
-              <PrimaryButton type="submit" disabled={busy}>
-                {profileEditId ? "Update profile" : "Add profile"}
-              </PrimaryButton>
-              {profileEditId && (
-                <GhostButton
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setProfileEditId(null);
-                    setProfileName("");
-                    setProfileTitle("");
-                    setProfileBio("");
-                    setProfileImageUrl("");
-                  }}
-                >
-                  Cancel edit
-                </GhostButton>
-              )}
-            </div>
-          </form>
-        </Section>
-      </div>
-    </div>
-  );
-
-  const renderAboutSection = () => (
-    <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-8 items-start">
-      <div className="space-y-6 order-2 lg:order-1">
-        <Section title="Current About Text">
-          <div className="space-y-4">
-            {aboutRows.map((row) => (
-              <div key={row.id} className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800 sm:flex-row sm:items-start sm:justify-between">
-                <p className="whitespace-pre-wrap text-sm text-neutral-700 dark:text-neutral-200">{row.description}</p>
-                <div className="flex shrink-0 flex-wrap gap-2">
-                  <GhostButton
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setAboutEditId(row.id);
-                      setAboutDescription(row.description);
-                    }}
-                  >
-                    Edit
-                  </GhostButton>
-                  <DangerButton
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      if (!supabase || !window.confirm("Delete?")) return;
-                      setBusy(true);
-                      await supabase.from("about").delete().eq("id", row.id);
-                      await reload();
-                      await triggerRevalidate();
-                      setBusy(false);
-                    }}
-                  >
-                    Delete
-                  </DangerButton>
-                </div>
-              </div>
-            ))}
-            {aboutRows.length === 0 && <p className="text-sm text-neutral-500 text-center py-4">No content yet.</p>}
-          </div>
-        </Section>
-      </div>
-
-      <div className="order-1 lg:order-2 lg:sticky lg:top-8">
-        <Section
-          title={aboutEditId ? "Edit About Copy" : "Add About Copy"}
-          description="Paragraphs appear in the order created."
-        >
-          <form
-            className="space-y-4"
-            onSubmit={async (ev) => {
-              ev.preventDefault();
-              if (!supabase) return;
-              setBusy(true);
-              setBanner(null);
-              const payload = { description: aboutDescription.trim() };
-              const res = aboutEditId
-                ? await supabase.from("about").update(payload).eq("id", aboutEditId)
-                : await supabase.from("about").insert(payload);
-              if (res.error) setBanner({ kind: "error", text: res.error.message });
-              else {
-                setBanner({ kind: "success", text: "About saved." });
-                setAboutEditId(null);
-                setAboutDescription("");
-                await reload();
-                await triggerRevalidate();
-              }
-              setBusy(false);
-            }}
-          >
-            <Field
-              label="Description"
-              onAction={{
-                icon: Link2,
-                label: "Link",
-                onClick: () => insertLink(aboutTextRef, setAboutDescription),
-              }}
-            >
-              <TextArea
-                ref={aboutTextRef}
-                value={aboutDescription}
-                onChange={(e) => setAboutDescription(e.target.value)}
-                required
-                rows={6}
-              />
-            </Field>
-            <div className="flex flex-wrap gap-2 pt-2">
-              <PrimaryButton type="submit" disabled={busy}>
-                {aboutEditId ? "Update about" : "Add about"}
-              </PrimaryButton>
-              {aboutEditId && (
-                <GhostButton
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setAboutEditId(null);
-                    setAboutDescription("");
-                  }}
-                >
-                  Cancel edit
-                </GhostButton>
-              )}
-            </div>
-          </form>
-        </Section>
-      </div>
-    </div>
-  );
 
   const renderEducationSection = () => (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-8 items-start">
@@ -1382,8 +1120,18 @@ export function AdminDashboard() {
             ) : (
               <div className="space-y-6 pb-12 print:pb-0">
                 {activeSection === "dashboard" && renderMetricsDashboard()}
-                {activeSection === "profile" && renderProfileSection()}
-                {activeSection === "about" && renderAboutSection()}
+                {activeSection === "about" && (
+                  <AboutAdmin
+                    supabase={supabase}
+                    profiles={profiles}
+                    aboutVersions={aboutRows}
+                    busy={busy}
+                    setBusy={setBusy}
+                    setBanner={setBanner}
+                    reload={reload}
+                    triggerRevalidate={triggerRevalidate}
+                  />
+                )}
                 {activeSection === "skills" && (
                   <SkillsAdmin
                     supabase={supabase}

@@ -21,7 +21,7 @@ export async function fetchProfile(
 ): Promise<ProfileRow | null> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("*")
+    .select("id, name, title, image_url, created_at")
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -30,18 +30,82 @@ export async function fetchProfile(
   return data as ProfileRow | null;
 }
 
+function isMissingAboutVersionColError(
+  error: { message?: string; code?: string } | null,
+): boolean {
+  if (!error) return false;
+  const msg = (error.message ?? "").toLowerCase();
+  return (
+    error.code === "42703" ||
+    msg.includes("is_active") ||
+    msg.includes("label") ||
+    msg.includes("title")
+  );
+}
+
 export async function fetchAbout(
   supabase: SupabaseClient,
 ): Promise<AboutRow | null> {
-  const { data, error } = await supabase
+  const activeRes = await supabase
     .from("about")
-    .select("*")
+    .select("id, label, title, description, is_active, created_at")
+    .eq("is_active", true)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  if (error) throw error;
-  return data as AboutRow | null;
+  if (!activeRes.error) {
+    return (activeRes.data as AboutRow | null) ?? null;
+  }
+
+  if (isMissingAboutVersionColError(activeRes.error)) {
+    const fallback = await supabase
+      .from("about")
+      .select("id, description, created_at")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (fallback.error) throw fallback.error;
+    return fallback.data
+      ? ({
+          ...fallback.data,
+          is_active: true,
+        } as AboutRow)
+      : null;
+  }
+
+  throw activeRes.error;
+}
+
+export async function fetchAboutVersions(
+  supabase: SupabaseClient,
+): Promise<AboutRow[]> {
+  const res = await supabase
+    .from("about")
+    .select("id, label, title, description, is_active, created_at")
+    .order("is_active", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (!res.error) {
+    return (res.data ?? []).map((row) => ({
+      ...row,
+      is_active: Boolean(row.is_active),
+    })) as AboutRow[];
+  }
+
+  if (isMissingAboutVersionColError(res.error)) {
+    const fallback = await supabase
+      .from("about")
+      .select("id, description, created_at")
+      .order("created_at", { ascending: false });
+    if (fallback.error) throw fallback.error;
+    return (fallback.data ?? []).map((row, idx) => ({
+      ...row,
+      is_active: idx === 0,
+    })) as AboutRow[];
+  }
+
+  throw res.error;
 }
 
 function isMissingSortOrderError(error: { message?: string; code?: string } | null): boolean {

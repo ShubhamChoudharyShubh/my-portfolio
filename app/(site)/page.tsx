@@ -38,22 +38,14 @@ export default async function Page() {
     return <DataError message={message} />;
   }
 
-  if (!profile || !about) {
+  if (!profile) {
     return (
       <section className="space-y-4 rounded-2xl border border-neutral-200 px-5 py-6 dark:border-neutral-800">
         <h1 className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
           No portfolio content yet
         </h1>
         <p className="text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-          Add a row in{" "}
-          <code className="rounded bg-neutral-100 px-1 py-0.5 text-xs dark:bg-neutral-900">
-            profiles
-          </code>{" "}
-          and{" "}
-          <code className="rounded bg-neutral-100 px-1 py-0.5 text-xs dark:bg-neutral-900">
-            about
-          </code>{" "}
-          from the admin dashboard, or run the optional seed SQL.
+          Add your profile and an active About version from the admin dashboard.
         </p>
         <Link
           href="/admin/login"
@@ -65,7 +57,8 @@ export default async function Page() {
     );
   }
 
-  const paragraphs = splitParagraphs(about.description);
+  const activeTitle = about?.title?.trim() || profile.title?.trim() || null;
+  const paragraphs = about?.description ? splitParagraphs(about.description) : [];
 
   return (
     <section className="space-y-8">
@@ -84,19 +77,20 @@ export default async function Page() {
               About Me
             </h1>
             <div className="mt-2 h-px w-16 bg-neutral-900 dark:bg-neutral-100" />
-            {profile.title ? (
+            {activeTitle ? (
               <p className="mt-3 text-sm font-medium text-neutral-700 dark:text-neutral-300">
-                {profile.title}
+                {activeTitle}
               </p>
             ) : null}
           </div>
 
-          <div className="prose prose-neutral max-w-none dark:prose-invert prose-p:leading-relaxed prose-p:text-pretty prose-a:font-medium prose-a:text-neutral-900 prose-a:underline prose-a:decoration-neutral-400 prose-a:underline-offset-4 dark:prose-a:text-neutral-100 dark:prose-a:decoration-neutral-500">
-            {profile.bio ? <p>{profile.bio}</p> : null}
-            {paragraphs.map((p, i) => (
-              <p key={i} dangerouslySetInnerHTML={{ __html: p }} />
-            ))}
-          </div>
+          {paragraphs.length > 0 ? (
+            <div className="prose prose-neutral max-w-none dark:prose-invert prose-p:leading-relaxed prose-p:text-pretty prose-a:font-medium prose-a:text-neutral-900 prose-a:underline prose-a:decoration-neutral-400 prose-a:underline-offset-4 dark:prose-a:text-neutral-100 dark:prose-a:decoration-neutral-500">
+              {paragraphs.map((p, i) => (
+                <p key={i} dangerouslySetInnerHTML={{ __html: p }} />
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 

@@ -1,15 +1,17 @@
 export type ProfileRow = {
   id: string;
   name: string;
-  title: string | null;
-  bio: string | null;
+  title?: string | null;
   image_url: string | null;
   created_at: string;
 };
 
 export type AboutRow = {
   id: string;
+  label?: string | null;
+  title?: string | null;
   description: string;
+  is_active?: boolean;
   created_at: string;
 };
 
