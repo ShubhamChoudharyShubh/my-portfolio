@@ -66,7 +66,7 @@ export default async function Page() {
         {/* Dot Portrait — right side on desktop, left-aligned on top for mobile/tablet */}
         <div className="order-1 lg:order-2 flex justify-start lg:justify-end lg:shrink-0 lg:w-[260px]">
           <div className="w-full max-w-[240px] sm:max-w-[260px] lg:max-w-none">
-            <DotPortrait />
+            <DotPortrait src={profile.image_url} />
           </div>
         </div>
 

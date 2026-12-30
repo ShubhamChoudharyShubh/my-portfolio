@@ -55,6 +55,14 @@ import {
 } from "lucide-react";
 import { AboutAdmin } from "./components/about-admin";
 import { AnalyticsDashboard } from "./components/analytics-dashboard";
+import {
+  asOptionalText,
+  asUuidOrNull,
+  extractJsonItems,
+  JsonTransferControls,
+  normalizeStringList,
+  type JsonImportMode,
+} from "./components/json-transfer";
 import { ResumeAdmin } from "./components/resume-admin";
 import { SkillsAdmin } from "./components/skills-admin";
 import { FaGithub } from "react-icons/fa6";
@@ -75,25 +83,30 @@ type Banner = { kind: "success" | "error"; text: string };
 function Section({
   title,
   description,
+  actions,
   children,
   className = "",
 }: {
   title: string;
   description?: string;
+  actions?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
   return (
-    <section className={`space-y-5 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm dark:border-neutral-800 dark:bg-neutral-900/50 ${className}`}>
-      <div>
-        <h2 className="text-xl font-bold tracking-tight text-neutral-900 dark:text-neutral-50">
-          {title}
-        </h2>
-        {description ? (
-          <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-            {description}
-          </p>
-        ) : null}
+    <section className={`space-y-5 rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-sm ${className}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-neutral-900">
+            {title}
+          </h2>
+          {description ? (
+            <p className="mt-1 text-sm text-neutral-500">
+              {description}
+            </p>
+          ) : null}
+        </div>
+        {actions ? <div className="shrink-0">{actions}</div> : null}
       </div>
       <div className="pt-2">{children}</div>
     </section>
@@ -347,7 +360,136 @@ export function AdminDashboard() {
   const renderEducationSection = () => (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-8 items-start">
       <div className="order-2 lg:order-1 space-y-4">
-        <Section title="Education List">
+        <Section
+          title="Education List"
+          actions={
+            <JsonTransferControls
+              sectionName="Education"
+              fileSlug="education"
+              disabled={busy}
+              getExportData={() => ({
+                section: "education",
+                _instructions:
+                  "Edit, add, remove, or reorder entries in items[]. Required: title, institute, start_year, end_year. Optional: id, description (one bullet per line), score, tech_stack (string array), is_visible (boolean). Return valid JSON only.",
+                items: education.map((row, idx) => ({
+                  id: row.id,
+                  title: row.title,
+                  institute: row.institute,
+                  description: row.field ?? "",
+                  score: row.score ?? "",
+                  start_year: row.start_year,
+                  end_year: row.end_year,
+                  tech_stack: row.tech_stack ?? [],
+                  is_visible: row.is_visible !== false,
+                  sort_order: typeof row.sort_order === "number" ? row.sort_order : idx,
+                })),
+              })}
+              onImport={async (parsed, mode: JsonImportMode) => {
+                const items = extractJsonItems(parsed);
+                const normalized = items.map((item, idx) => {
+                  const title = asOptionalText(item.title);
+                  const institute = asOptionalText(item.institute);
+                  const startYear = asOptionalText(item.start_year);
+                  const endYear = asOptionalText(item.end_year);
+                  if (!title || !institute || !startYear || !endYear) {
+                    throw new Error(
+                      `Item #${idx + 1} needs title, institute, start_year, and end_year.`,
+                    );
+                  }
+                  const rawDesc =
+                    item.description !== undefined ? item.description : item.field;
+                  return {
+                    id: asUuidOrNull(item.id),
+                    title,
+                    institute,
+                    field: asOptionalText(rawDesc),
+                    score: asOptionalText(item.score),
+                    start_year: startYear,
+                    end_year: endYear,
+                    tech_stack: normalizeStringList(item.tech_stack),
+                    is_visible:
+                      item.is_visible === undefined ? true : Boolean(item.is_visible),
+                    sort_order:
+                      typeof item.sort_order === "number" && Number.isFinite(item.sort_order)
+                        ? item.sort_order
+                        : idx,
+                  };
+                });
+
+                setBusy(true);
+                setBanner(null);
+                try {
+                  if (mode === "replace") {
+                    const { error: delErr } = await supabase
+                      .from("education")
+                      .delete()
+                      .neq("id", "00000000-0000-0000-0000-000000000000");
+                    if (delErr) throw delErr;
+                    if (normalized.length > 0) {
+                      const { error: insErr } = await supabase.from("education").insert(
+                        normalized.map((r, i) => ({
+                          title: r.title,
+                          institute: r.institute,
+                          field: r.field,
+                          score: r.score,
+                          start_year: r.start_year,
+                          end_year: r.end_year,
+                          tech_stack: r.tech_stack,
+                          is_visible: r.is_visible,
+                          sort_order: i,
+                        })),
+                      );
+                      if (insErr) throw insErr;
+                    }
+                  } else {
+                    const existingIds = new Set(education.map((r) => r.id));
+                    for (let i = 0; i < normalized.length; i++) {
+                      const r = normalized[i];
+                      const payload = {
+                        title: r.title,
+                        institute: r.institute,
+                        field: r.field,
+                        score: r.score,
+                        start_year: r.start_year,
+                        end_year: r.end_year,
+                        tech_stack: r.tech_stack,
+                        is_visible: r.is_visible,
+                        sort_order: r.sort_order,
+                      };
+                      if (r.id && existingIds.has(r.id)) {
+                        const { error } = await supabase
+                          .from("education")
+                          .update(payload)
+                          .eq("id", r.id);
+                        if (error) throw error;
+                      } else {
+                        const { error } = await supabase.from("education").insert(payload);
+                        if (error) throw error;
+                      }
+                    }
+                  }
+                  setBanner({
+                    kind: "success",
+                    text: `Imported ${normalized.length} education entr${normalized.length === 1 ? "y" : "ies"}.`,
+                  });
+                  setEduEditId(null);
+                  setEduTitle("");
+                  setEduInstitute("");
+                  setEduField("");
+                  setEduScore("");
+                  setEduStart("");
+                  setEduEnd("");
+                  setEduTags([]);
+                  setEduVisible(true);
+                  await reload();
+                  await triggerRevalidate();
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          }
+        >
           <div className="space-y-3">
             {education.map((row, idx) => (
               <div
@@ -373,9 +515,13 @@ export function AdminDashboard() {
                   </div>
                   <p className="text-xs text-neutral-600 dark:text-neutral-400">
                     {row.institute} · {row.start_year}-{row.end_year}
-                    {row.field && ` · ${row.field}`}
                     {row.score && ` · ${row.score}`}
                   </p>
+                  {row.field && (
+                    <p className="mt-1 line-clamp-2 whitespace-pre-line text-xs text-neutral-500">
+                      {row.field}
+                    </p>
+                  )}
                   {row.tech_stack && row.tech_stack.length > 0 && (
                     <div className="mt-1 flex flex-wrap gap-1">
                       {row.tech_stack.slice(0, 5).map((t) => (
@@ -502,14 +648,9 @@ export function AdminDashboard() {
               <Field label="Institute">
                 <TextInput value={eduInstitute} onChange={(e) => setEduInstitute(e.target.value)} required />
               </Field>
-              <div className="grid grid-cols-2 gap-4">
-                <Field label="Field of Study">
-                  <TextInput value={eduField} onChange={(e) => setEduField(e.target.value)} placeholder="e.g. Computer Science" />
-                </Field>
-                <Field label="Score / GPA">
-                  <TextInput value={eduScore} onChange={(e) => setEduScore(e.target.value)} placeholder="e.g. 8.5/10" />
-                </Field>
-              </div>
+              <Field label="Score / GPA">
+                <TextInput value={eduScore} onChange={(e) => setEduScore(e.target.value)} placeholder="e.g. 8.5/10" />
+              </Field>
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Start Year">
                   <TextInput value={eduStart} onChange={(e) => setEduStart(e.target.value)} required />
@@ -520,6 +661,14 @@ export function AdminDashboard() {
               </div>
               <Field label="Skills (Tags)">
                 <TagInput value={eduTags} onChange={setEduTags} />
+              </Field>
+              <Field label="Description (one bullet per line)">
+                <TextArea
+                  value={eduField}
+                  onChange={(e) => setEduField(e.target.value)}
+                  rows={4}
+                  placeholder={"Computer Science & Engineering\nRelevant coursework: DSA, DBMS, Web Dev"}
+                />
               </Field>
               <Field label="Public Visibility">
                 <label className="flex h-[38px] cursor-pointer items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3 text-sm dark:border-neutral-700 dark:bg-neutral-950">
@@ -566,7 +715,130 @@ export function AdminDashboard() {
   const renderExperienceSection = () => (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_450px] gap-8 items-start">
       <div className="order-2 lg:order-1 space-y-4">
-        <Section title="Experience History">
+        <Section
+          title="Experience History"
+          actions={
+            <JsonTransferControls
+              sectionName="Experience"
+              fileSlug="experience"
+              disabled={busy}
+              getExportData={() => ({
+                section: "experience",
+                _instructions:
+                  "Edit, add, remove, or reorder entries in items[]. Required: role, company, description (one bullet per line), start_year, end_year. Optional: id, tech_stack (string array), is_visible (boolean). Return valid JSON only.",
+                items: experience.map((row, idx) => ({
+                  id: row.id,
+                  role: row.role,
+                  company: row.company,
+                  description: row.description,
+                  start_year: row.start_year,
+                  end_year: row.end_year,
+                  tech_stack: row.tech_stack ?? [],
+                  is_visible: row.is_visible !== false,
+                  sort_order: typeof row.sort_order === "number" ? row.sort_order : idx,
+                })),
+              })}
+              onImport={async (parsed, mode: JsonImportMode) => {
+                const items = extractJsonItems(parsed);
+                const normalized = items.map((item, idx) => {
+                  const role = asOptionalText(item.role);
+                  const company = asOptionalText(item.company);
+                  const description = asOptionalText(item.description);
+                  const startYear = asOptionalText(item.start_year);
+                  const endYear = asOptionalText(item.end_year);
+                  if (!role || !company || !description || !startYear || !endYear) {
+                    throw new Error(
+                      `Item #${idx + 1} needs role, company, description, start_year, and end_year.`,
+                    );
+                  }
+                  return {
+                    id: asUuidOrNull(item.id),
+                    role,
+                    company,
+                    description,
+                    start_year: startYear,
+                    end_year: endYear,
+                    tech_stack: normalizeStringList(item.tech_stack),
+                    is_visible:
+                      item.is_visible === undefined ? true : Boolean(item.is_visible),
+                    sort_order:
+                      typeof item.sort_order === "number" && Number.isFinite(item.sort_order)
+                        ? item.sort_order
+                        : idx,
+                  };
+                });
+
+                setBusy(true);
+                setBanner(null);
+                try {
+                  if (mode === "replace") {
+                    const { error: delErr } = await supabase
+                      .from("experience")
+                      .delete()
+                      .neq("id", "00000000-0000-0000-0000-000000000000");
+                    if (delErr) throw delErr;
+                    if (normalized.length > 0) {
+                      const { error: insErr } = await supabase.from("experience").insert(
+                        normalized.map((r, i) => ({
+                          role: r.role,
+                          company: r.company,
+                          description: r.description,
+                          start_year: r.start_year,
+                          end_year: r.end_year,
+                          tech_stack: r.tech_stack,
+                          is_visible: r.is_visible,
+                          sort_order: i,
+                        })),
+                      );
+                      if (insErr) throw insErr;
+                    }
+                  } else {
+                    const existingIds = new Set(experience.map((r) => r.id));
+                    for (let i = 0; i < normalized.length; i++) {
+                      const r = normalized[i];
+                      const payload = {
+                        role: r.role,
+                        company: r.company,
+                        description: r.description,
+                        start_year: r.start_year,
+                        end_year: r.end_year,
+                        tech_stack: r.tech_stack,
+                        is_visible: r.is_visible,
+                        sort_order: r.sort_order,
+                      };
+                      if (r.id && existingIds.has(r.id)) {
+                        const { error } = await supabase
+                          .from("experience")
+                          .update(payload)
+                          .eq("id", r.id);
+                        if (error) throw error;
+                      } else {
+                        const { error } = await supabase.from("experience").insert(payload);
+                        if (error) throw error;
+                      }
+                    }
+                  }
+                  setBanner({
+                    kind: "success",
+                    text: `Imported ${normalized.length} experience entr${normalized.length === 1 ? "y" : "ies"}.`,
+                  });
+                  setExpEditId(null);
+                  setExpRole("");
+                  setExpCompany("");
+                  setExpDescription("");
+                  setExpStart("");
+                  setExpEnd("");
+                  setExpTags([]);
+                  setExpVisible(true);
+                  await reload();
+                  await triggerRevalidate();
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          }
+        >
           <div className="space-y-3">
             {experience.map((row, idx) => (
               <div
@@ -772,7 +1044,143 @@ export function AdminDashboard() {
   const renderProjectsSection = () => (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_450px] gap-8 items-start">
       <div className="order-2 lg:order-1 space-y-4">
-        <Section title="Project Portfolio">
+        <Section
+          title="Project Portfolio"
+          actions={
+            <JsonTransferControls
+              sectionName="Projects"
+              fileSlug="projects"
+              disabled={busy}
+              getExportData={() => ({
+                section: "projects",
+                _instructions:
+                  "Edit, add, remove, or reorder entries in items[]. Required: title, description, category. Optional: id, subheading, tech_stack (string array), live_url, github_url, project_year, image_url, is_visible (boolean). Return valid JSON only.",
+                items: projects.map((row, idx) => ({
+                  id: row.id,
+                  title: row.title,
+                  subheading: row.subheading ?? "",
+                  description: row.description,
+                  category: row.category,
+                  tech_stack: row.tech_stack ?? [],
+                  live_url: row.live_url ?? "",
+                  github_url: row.github_url ?? "",
+                  project_year: row.project_year ?? "",
+                  image_url: row.image_url ?? "",
+                  is_visible: row.is_visible !== false,
+                  sort_order: typeof row.sort_order === "number" ? row.sort_order : idx,
+                })),
+              })}
+              onImport={async (parsed, mode: JsonImportMode) => {
+                const items = extractJsonItems(parsed);
+                const normalized = items.map((item, idx) => {
+                  const title = asOptionalText(item.title);
+                  const description = asOptionalText(item.description);
+                  const category = asOptionalText(item.category);
+                  if (!title || !description || !category) {
+                    throw new Error(
+                      `Item #${idx + 1} needs title, description, and category.`,
+                    );
+                  }
+                  return {
+                    id: asUuidOrNull(item.id),
+                    title,
+                    subheading: asOptionalText(item.subheading),
+                    description,
+                    category,
+                    tech_stack: normalizeStringList(item.tech_stack),
+                    live_url: asOptionalText(item.live_url),
+                    github_url: asOptionalText(item.github_url),
+                    project_year: asOptionalText(item.project_year),
+                    image_url: asOptionalText(item.image_url),
+                    is_visible:
+                      item.is_visible === undefined ? true : Boolean(item.is_visible),
+                    sort_order:
+                      typeof item.sort_order === "number" && Number.isFinite(item.sort_order)
+                        ? item.sort_order
+                        : idx,
+                  };
+                });
+
+                setBusy(true);
+                setBanner(null);
+                try {
+                  if (mode === "replace") {
+                    const { error: delErr } = await supabase
+                      .from("projects")
+                      .delete()
+                      .neq("id", "00000000-0000-0000-0000-000000000000");
+                    if (delErr) throw delErr;
+                    if (normalized.length > 0) {
+                      const { error: insErr } = await supabase.from("projects").insert(
+                        normalized.map((r, i) => ({
+                          title: r.title,
+                          subheading: r.subheading,
+                          description: r.description,
+                          category: r.category,
+                          tech_stack: r.tech_stack,
+                          live_url: r.live_url,
+                          github_url: r.github_url,
+                          project_year: r.project_year,
+                          image_url: r.image_url,
+                          is_visible: r.is_visible,
+                          sort_order: i,
+                        })),
+                      );
+                      if (insErr) throw insErr;
+                    }
+                  } else {
+                    const existingIds = new Set(projects.map((r) => r.id));
+                    for (let i = 0; i < normalized.length; i++) {
+                      const r = normalized[i];
+                      const payload = {
+                        title: r.title,
+                        subheading: r.subheading,
+                        description: r.description,
+                        category: r.category,
+                        tech_stack: r.tech_stack,
+                        live_url: r.live_url,
+                        github_url: r.github_url,
+                        project_year: r.project_year,
+                        image_url: r.image_url,
+                        is_visible: r.is_visible,
+                        sort_order: r.sort_order,
+                      };
+                      if (r.id && existingIds.has(r.id)) {
+                        const { error } = await supabase
+                          .from("projects")
+                          .update(payload)
+                          .eq("id", r.id);
+                        if (error) throw error;
+                      } else {
+                        const { error } = await supabase.from("projects").insert(payload);
+                        if (error) throw error;
+                      }
+                    }
+                  }
+                  setBanner({
+                    kind: "success",
+                    text: `Imported ${normalized.length} project${normalized.length === 1 ? "" : "s"}.`,
+                  });
+                  setProjEditId(null);
+                  setProjTitle("");
+                  setProjDescription("");
+                  setProjTags([]);
+                  setProjCategory(ADMIN_PROJECT_CATEGORIES[0]);
+                  setProjLiveUrl("");
+                  setProjGithubUrl("");
+                  setProjYear("");
+                  setProjImageUrl("");
+                  setProjSubheading("");
+                  setProjVisible(true);
+                  await reload();
+                  await triggerRevalidate();
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          }
+        >
           <div className="space-y-3">
             {projects.map((row, idx) => (
               <div

@@ -21,6 +21,14 @@ import {
 } from "@/app/components/forms/fields";
 import { SKILL_ICON_OPTIONS, SkillIcon } from "@/lib/skills/icons";
 import type { SkillCategoryWithSkills } from "@/lib/types/portfolio";
+import {
+  asOptionalText,
+  asUuidOrNull,
+  extractJsonItems,
+  JsonTransferControls,
+  normalizeStringList,
+  type JsonImportMode,
+} from "./json-transfer";
 
 type SkillsAdminProps = {
   supabase: SupabaseClient;
@@ -216,13 +224,153 @@ export function SkillsAdmin({
       {/* Left: Categories list (independently scrollable on desktop) */}
       <div className="order-2 lg:order-1 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto lg:pr-1">
         <section className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900/50 sm:p-6">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-neutral-900 dark:text-neutral-50">
-              Skill Categories
-            </h2>
-            <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-              Rearrange categories, toggle public visibility, or edit comma-separated skills.
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold tracking-tight text-neutral-900">
+                Skill Categories
+              </h2>
+              <p className="mt-1 text-sm text-neutral-500">
+                Rearrange categories, toggle public visibility, or edit comma-separated skills.
+              </p>
+            </div>
+            <JsonTransferControls
+              sectionName="Skills"
+              fileSlug="skills"
+              disabled={busy}
+              getExportData={() => ({
+                section: "skills",
+                _instructions:
+                  "Edit, add, remove, or reorder entries in items[]. Each entry needs name (required) and skills (array of strings). Optional: id, description, icon (preset name, emoji, URL, or <svg>), is_visible (boolean). Return valid JSON only.",
+                items: categories.map((cat) => ({
+                  id: cat.id,
+                  name: cat.name,
+                  description: cat.description ?? "",
+                  icon: cat.icon ?? "",
+                  is_visible: Boolean(cat.is_visible),
+                  sort_order: cat.sort_order,
+                  skills: (cat.skills ?? []).map((s) => s.name),
+                })),
+              })}
+              onImport={async (parsed, mode: JsonImportMode) => {
+                const items = extractJsonItems(parsed);
+                const normalized = items.map((item, idx) => {
+                  const name = asOptionalText(item.name);
+                  if (!name) {
+                    throw new Error(`Item #${idx + 1} is missing a required "name".`);
+                  }
+                  return {
+                    id: asUuidOrNull(item.id),
+                    name,
+                    description: asOptionalText(item.description),
+                    icon: asOptionalText(item.icon),
+                    is_visible: item.is_visible === undefined ? true : Boolean(item.is_visible),
+                    sort_order:
+                      typeof item.sort_order === "number" && Number.isFinite(item.sort_order)
+                        ? item.sort_order
+                        : idx,
+                    skills: normalizeStringList(item.skills),
+                  };
+                });
+
+                setBusy(true);
+                setBanner(null);
+                try {
+                  if (mode === "replace") {
+                    const { error: delSkillsErr } = await supabase
+                      .from("skills")
+                      .delete()
+                      .neq("id", "00000000-0000-0000-0000-000000000000");
+                    if (delSkillsErr) throw delSkillsErr;
+                    const { error: delCatsErr } = await supabase
+                      .from("skill_categories")
+                      .delete()
+                      .neq("id", "00000000-0000-0000-0000-000000000000");
+                    if (delCatsErr) throw delCatsErr;
+
+                    for (let i = 0; i < normalized.length; i++) {
+                      const cat = normalized[i];
+                      const { data: created, error: catErr } = await supabase
+                        .from("skill_categories")
+                        .insert({
+                          name: cat.name,
+                          description: cat.description,
+                          icon: cat.icon,
+                          is_visible: cat.is_visible,
+                          sort_order: i,
+                        })
+                        .select("id")
+                        .single();
+                      if (catErr) throw catErr;
+                      if (cat.skills.length > 0 && created?.id) {
+                        const { error: insErr } = await supabase.from("skills").insert(
+                          cat.skills.map((sName, sIdx) => ({
+                            category_id: created.id,
+                            name: sName,
+                            sort_order: sIdx,
+                          })),
+                        );
+                        if (insErr) throw insErr;
+                      }
+                    }
+                  } else {
+                    const existingIds = new Set(categories.map((c) => c.id));
+                    for (let i = 0; i < normalized.length; i++) {
+                      const cat = normalized[i];
+                      let targetId: string | null = null;
+                      const payload = {
+                        name: cat.name,
+                        description: cat.description,
+                        icon: cat.icon,
+                        is_visible: cat.is_visible,
+                        sort_order: cat.sort_order,
+                      };
+                      if (cat.id && existingIds.has(cat.id)) {
+                        const { error } = await supabase
+                          .from("skill_categories")
+                          .update(payload)
+                          .eq("id", cat.id);
+                        if (error) throw error;
+                        targetId = cat.id;
+                        const { error: delErr } = await supabase
+                          .from("skills")
+                          .delete()
+                          .eq("category_id", targetId);
+                        if (delErr) throw delErr;
+                      } else {
+                        const { data: created, error } = await supabase
+                          .from("skill_categories")
+                          .insert(payload)
+                          .select("id")
+                          .single();
+                        if (error) throw error;
+                        targetId = created?.id ?? null;
+                      }
+
+                      if (targetId && cat.skills.length > 0) {
+                        const { error: insErr } = await supabase.from("skills").insert(
+                          cat.skills.map((sName, sIdx) => ({
+                            category_id: targetId,
+                            name: sName,
+                            sort_order: sIdx,
+                          })),
+                        );
+                        if (insErr) throw insErr;
+                      }
+                    }
+                  }
+
+                  setBanner({
+                    kind: "success",
+                    text: `Imported ${normalized.length} skill categor${normalized.length === 1 ? "y" : "ies"}.`,
+                  });
+                  resetForm();
+                  await reload();
+                  await triggerRevalidate();
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
           </div>
 
           {categories.length === 0 ? (

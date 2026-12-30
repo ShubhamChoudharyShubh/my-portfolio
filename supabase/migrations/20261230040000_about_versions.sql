@@ -1,5 +1,6 @@
 -- =============================================================================
 -- Migration: Merge Profile + About with Versioned Title & Description
+--            + Profile Image Storage Bucket ("portfolio")
 -- Run this script in the Supabase SQL Editor.
 -- Safe and idempotent: preserves existing name, image_url, title, and about copy.
 -- =============================================================================
@@ -54,17 +55,20 @@ begin
   end if;
 end $$;
 
--- Enforce single active version at the database level:
--- whenever a row is inserted/updated with is_active = true, hide all other rows.
+-- ---------------------------------------------------------------------------
+-- 3. Enforce single active About version safely (SECURITY DEFINER + no recursion)
+-- ---------------------------------------------------------------------------
 create or replace function public.ensure_single_active_about()
 returns trigger
 language plpgsql
+security definer
+set search_path = public
 as $$
 begin
-  if new.is_active = true then
+  if new.is_active = true and pg_trigger_depth() = 1 then
     update public.about
     set is_active = false
-    where id <> new.id
+    where id is distinct from new.id
       and is_active = true;
   end if;
   return new;
@@ -73,14 +77,18 @@ $$;
 
 drop trigger if exists trg_single_active_about on public.about;
 create trigger trg_single_active_about
-  before insert or update of is_active on public.about
+  after insert or update of is_active on public.about
   for each row
   when (new.is_active = true)
   execute function public.ensure_single_active_about();
 
 create index if not exists about_is_active_idx on public.about (is_active, created_at desc);
 
--- Replace public SELECT policy so hidden versions stay admin-only
+-- ---------------------------------------------------------------------------
+-- 4. RLS policies for public.about (public reads active only; admin manages all)
+-- ---------------------------------------------------------------------------
+alter table public.about enable row level security;
+
 drop policy if exists "about_select_public" on public.about;
 create policy "about_select_public"
   on public.about for select
@@ -88,3 +96,78 @@ create policy "about_select_public"
     is_active = true
     or (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
   );
+
+drop policy if exists "about_insert_admin" on public.about;
+create policy "about_insert_admin"
+  on public.about for insert
+  to authenticated
+  with check ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+
+drop policy if exists "about_update_admin" on public.about;
+create policy "about_update_admin"
+  on public.about for update
+  to authenticated
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
+  with check ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+
+drop policy if exists "about_delete_admin" on public.about;
+create policy "about_delete_admin"
+  on public.about for delete
+  to authenticated
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+
+-- ---------------------------------------------------------------------------
+-- 5. Supabase Storage bucket ("portfolio") for Profile image upload & replace
+-- ---------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'portfolio',
+  'portfolio',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+)
+on conflict (id) do update
+set
+  public = true,
+  file_size_limit = 5242880,
+  allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+drop policy if exists "portfolio_storage_select_public" on storage.objects;
+create policy "portfolio_storage_select_public"
+  on storage.objects for select
+  using (bucket_id = 'portfolio');
+
+drop policy if exists "portfolio_storage_insert_admin" on storage.objects;
+create policy "portfolio_storage_insert_admin"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'portfolio'
+    and (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+  );
+
+drop policy if exists "portfolio_storage_update_admin" on storage.objects;
+create policy "portfolio_storage_update_admin"
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'portfolio'
+    and (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+  )
+  with check (
+    bucket_id = 'portfolio'
+    and (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+  );
+
+drop policy if exists "portfolio_storage_delete_admin" on storage.objects;
+create policy "portfolio_storage_delete_admin"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'portfolio'
+    and (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+  );
+
+-- Refresh PostgREST schema cache so new columns work immediately
+notify pgrst, 'reload schema';

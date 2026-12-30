@@ -4,9 +4,9 @@ import { useEffect, useRef } from "react";
 
 // Extracted from Dot-Portrait.html — the full embedded JPEG of Shubham's portrait
 // Loaded as a data URI so no external request is needed
-const PORTRAIT_SRC = "/ShubhamChoudharyy.jpg"; // Uses the existing local portrait image
+const DEFAULT_PORTRAIT_SRC = "/ShubhamChoudharyy.jpg"; // Fallback local portrait image
 
-export function DotPortrait() {
+export function DotPortrait({ src }: { src?: string | null }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -180,11 +180,11 @@ export function DotPortrait() {
     });
     ro.observe(wrapper);
 
-    // Load image — use existing public portrait or fallback
-    const img = new Image();
-    img.onload = () => start(img);
-    img.onerror = () => {
-      // Fallback: draw placeholder dots in a gradient pattern
+    // Load image — prefer profile.image_url, safely fallback to local portrait
+    const resolvedSrc = src?.trim() || DEFAULT_PORTRAIT_SRC;
+    const isExternal = /^https?:\/\//i.test(resolvedSrc);
+
+    const drawPlaceholder = () => {
       dots = [];
       for (let j = 0; j < N; j++) {
         for (let i = 0; i < N; i++) {
@@ -197,7 +197,10 @@ export function DotPortrait() {
             y: ((j + 0.5) / N) * S,
             r: (0.42 + 0.58 * Math.pow(brightness, 0.7)) * (S / N) * 0.58,
             c: `rgb(${gray},${gray},${gray})`,
-            ox: 0, oy: 0, vx: 0, vy: 0,
+            ox: 0,
+            oy: 0,
+            vx: 0,
+            vy: 0,
           });
         }
       }
@@ -205,7 +208,36 @@ export function DotPortrait() {
       moving = true;
       animationId = requestAnimationFrame(frame);
     };
-    img.src = PORTRAIT_SRC;
+
+    const loadPortrait = (url: string, canFallback: boolean) => {
+      const img = new Image();
+      if (/^https?:\/\//i.test(url)) {
+        img.crossOrigin = "anonymous";
+      }
+      img.onload = () => {
+        if (isDestroyed) return;
+        try {
+          start(img);
+        } catch {
+          if (canFallback && url !== DEFAULT_PORTRAIT_SRC) {
+            loadPortrait(DEFAULT_PORTRAIT_SRC, false);
+          } else {
+            drawPlaceholder();
+          }
+        }
+      };
+      img.onerror = () => {
+        if (isDestroyed) return;
+        if (canFallback && url !== DEFAULT_PORTRAIT_SRC) {
+          loadPortrait(DEFAULT_PORTRAIT_SRC, false);
+        } else {
+          drawPlaceholder();
+        }
+      };
+      img.src = url;
+    };
+
+    loadPortrait(resolvedSrc, isExternal || resolvedSrc !== DEFAULT_PORTRAIT_SRC);
 
     return () => {
       isDestroyed = true;
@@ -217,7 +249,7 @@ export function DotPortrait() {
       cv.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("resize", onResize);
     };
-  }, []);
+  }, [src]);
 
   return (
     <div ref={wrapperRef} className="w-full aspect-square">

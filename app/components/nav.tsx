@@ -49,7 +49,7 @@ export function Navbar() {
                 width={120}
                 height={40}
                 priority
-                className="h-9 w-auto"
+                className="h-9 w-auto brightness-0 opacity-90"
               />
             </Link>
           )}
