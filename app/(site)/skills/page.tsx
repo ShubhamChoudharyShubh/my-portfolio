@@ -6,7 +6,8 @@ import { sanitizeUrl } from "@/lib/resume/links";
 import { SkillIcon } from "@/lib/skills/icons";
 import { createPublicSupabaseClient } from "@/lib/supabase/server";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export default async function SkillsPage() {
   const supabase = createPublicSupabaseClient();
