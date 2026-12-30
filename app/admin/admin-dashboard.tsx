@@ -17,24 +17,31 @@ import { TagInput } from "@/app/components/forms/tag-input";
 import { SupabaseMissing } from "@/app/components/supabase-missing";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/env";
+import { fetchResumesFull, fetchSkillsByCategory } from "@/lib/data/portfolio";
 import type {
   AboutRow,
   EducationRow,
   ExperienceRow,
   ProfileRow,
   ProjectRow,
+  ResumeFull,
+  SkillCategoryWithSkills,
 } from "@/lib/types/portfolio";
 import { ADMIN_PROJECT_CATEGORIES } from "@/lib/types/portfolio";
 import {
   Briefcase,
   ChevronRight,
   Code2,
+  Eye,
+  EyeOff,
+  FileText,
   GraduationCap,
   Info,
   LayoutDashboard,
   LogOut,
   Menu,
   User,
+  Wrench,
   X,
   BarChart3,
   TrendingUp,
@@ -42,6 +49,8 @@ import {
   ExternalLink,
   Link2,
 } from "lucide-react";
+import { ResumeAdmin } from "./components/resume-admin";
+import { SkillsAdmin } from "./components/skills-admin";
 import { FaGithub } from "react-icons/fa6";
 import {
   Area,
@@ -115,6 +124,8 @@ export function AdminDashboard() {
   const [education, setEducation] = useState<EducationRow[]>([]);
   const [experience, setExperience] = useState<ExperienceRow[]>([]);
   const [projects, setProjects] = useState<ProjectRow[]>([]);
+  const [skillCategories, setSkillCategories] = useState<SkillCategoryWithSkills[]>([]);
+  const [resumes, setResumes] = useState<ResumeFull[]>([]);
 
   const [profileEditId, setProfileEditId] = useState<string | null>(null);
   const [profileName, setProfileName] = useState("");
@@ -133,6 +144,7 @@ export function AdminDashboard() {
   const [eduStart, setEduStart] = useState("");
   const [eduEnd, setEduEnd] = useState("");
   const [eduTags, setEduTags] = useState<string[]>([]);
+  const [eduVisible, setEduVisible] = useState(true);
 
   const [expEditId, setExpEditId] = useState<string | null>(null);
   const [expRole, setExpRole] = useState("");
@@ -141,6 +153,7 @@ export function AdminDashboard() {
   const [expStart, setExpStart] = useState("");
   const [expEnd, setExpEnd] = useState("");
   const [expTags, setExpTags] = useState<string[]>([]);
+  const [expVisible, setExpVisible] = useState(true);
 
   const [projEditId, setProjEditId] = useState<string | null>(null);
   const [projTitle, setProjTitle] = useState("");
@@ -154,6 +167,7 @@ export function AdminDashboard() {
   const [projYear, setProjYear] = useState("");
   const [projImageUrl, setProjImageUrl] = useState("");
   const [projSubheading, setProjSubheading] = useState("");
+  const [projVisible, setProjVisible] = useState(true);
 
   const aboutTextRef = useRef<HTMLTextAreaElement>(null);
   const projDescRef = useRef<HTMLTextAreaElement>(null);
@@ -189,9 +203,11 @@ export function AdminDashboard() {
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "profile", label: "Profile", icon: User },
     { id: "about", label: "About", icon: Info },
+    { id: "skills", label: "Skills", icon: Wrench },
     { id: "education", label: "Education", icon: GraduationCap },
     { id: "experience", label: "Experience", icon: Briefcase },
     { id: "projects", label: "Projects", icon: Code2 },
+    { id: "resumes", label: "Resumes", icon: FileText },
   ];
 
   const supabase = useMemo(() => {
@@ -230,6 +246,28 @@ export function AdminDashboard() {
       setBanner({ kind: "error", text: firstError.message });
     }
 
+    const reloadResumesOnly = async (): Promise<ResumeFull[]> => {
+      try {
+        const list = await fetchResumesFull(supabase);
+        setResumes(list);
+        return list;
+      } catch {
+        return [];
+      }
+    };
+
+    const [skRes, rsRes] = await Promise.allSettled([
+      fetchSkillsByCategory(supabase, false),
+      reloadResumesOnly(),
+    ]);
+
+    if (skRes.status === "fulfilled") {
+      setSkillCategories(skRes.value);
+    }
+    if (rsRes.status === "fulfilled") {
+      setResumes(rsRes.value);
+    }
+
     setProfiles((p.data ?? []) as ProfileRow[]);
     setAboutRows((a.data ?? []) as AboutRow[]);
     setEducation(
@@ -238,6 +276,7 @@ export function AdminDashboard() {
         tech_stack: Array.isArray(row.tech_stack)
           ? row.tech_stack.map(String)
           : [],
+        is_visible: row.is_visible !== false,
       })) as EducationRow[],
     );
     setExperience(
@@ -246,6 +285,7 @@ export function AdminDashboard() {
         tech_stack: Array.isArray(row.tech_stack)
           ? row.tech_stack.map(String)
           : [],
+        is_visible: row.is_visible !== false,
       })) as ExperienceRow[],
     );
     setProjects(
@@ -254,6 +294,7 @@ export function AdminDashboard() {
         tech_stack: Array.isArray(row.tech_stack)
           ? row.tech_stack.map(String)
           : [],
+        is_visible: row.is_visible !== false,
       })) as ProjectRow[],
     );
 
@@ -294,6 +335,34 @@ export function AdminDashboard() {
     router.replace("/");
     router.refresh();
   }
+
+  const reloadResumes = useCallback(async (): Promise<ResumeFull[]> => {
+    if (!supabase) return [];
+    const list = await fetchResumesFull(supabase);
+    setResumes(list);
+    return list;
+  }, [supabase]);
+
+  const toggleVisibility = async (
+    table: "education" | "experience" | "projects",
+    id: string,
+    currentVisible: boolean,
+  ) => {
+    if (!supabase) return;
+    setBusy(true);
+    setBanner(null);
+    const { error } = await supabase
+      .from(table)
+      .update({ is_visible: !currentVisible })
+      .eq("id", id);
+    if (error) {
+      setBanner({ kind: "error", text: error.message });
+    } else {
+      await reload();
+      await triggerRevalidate();
+    }
+    setBusy(false);
+  };
 
   if (!configured || !supabase) {
     return <SupabaseMissing />;
@@ -607,9 +676,27 @@ export function AdminDashboard() {
         <Section title="Education List">
           <div className="space-y-3">
             {education.map((row) => (
-              <div key={row.id} className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800 sm:flex-row sm:items-center sm:justify-between">
+              <div
+                key={row.id}
+                className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                  row.is_visible
+                    ? "border-neutral-200 dark:border-neutral-800"
+                    : "border-dashed border-neutral-300 bg-neutral-50/70 opacity-80 dark:border-neutral-700 dark:bg-neutral-900/40"
+                }`}
+              >
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-50">{row.title}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-50">{row.title}</p>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        row.is_visible
+                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                          : "bg-neutral-200 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                      }`}
+                    >
+                      {row.is_visible ? "Visible" : "Hidden"}
+                    </span>
+                  </div>
                   <p className="text-xs text-neutral-600 dark:text-neutral-400">
                     {row.institute} · {row.start_year}-{row.end_year}
                     {row.field && ` · ${row.field}`}
@@ -625,7 +712,16 @@ export function AdminDashboard() {
                     </div>
                   )}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void toggleVisibility("education", row.id, row.is_visible)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                  >
+                    {row.is_visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                    {row.is_visible ? "Hide" : "Show"}
+                  </button>
                   <GhostButton
                     type="button"
                     disabled={busy}
@@ -638,6 +734,7 @@ export function AdminDashboard() {
                       setEduStart(row.start_year);
                       setEduEnd(row.end_year);
                       setEduTags(row.tech_stack ?? []);
+                      setEduVisible(row.is_visible !== false);
                     }}
                   >
                     Edit
@@ -681,6 +778,7 @@ export function AdminDashboard() {
                 start_year: eduStart.trim(),
                 end_year: eduEnd.trim(),
                 tech_stack: eduTags,
+                is_visible: eduVisible,
               };
               const res = eduEditId
                 ? await supabase.from("education").update(payload).eq("id", eduEditId)
@@ -696,6 +794,7 @@ export function AdminDashboard() {
                 setEduStart("");
                 setEduEnd("");
                 setEduTags([]);
+                setEduVisible(true);
                 await reload();
                 await triggerRevalidate();
               }
@@ -728,6 +827,17 @@ export function AdminDashboard() {
               <Field label="Skills (Tags)">
                 <TagInput value={eduTags} onChange={setEduTags} />
               </Field>
+              <Field label="Public Visibility">
+                <label className="flex h-[38px] cursor-pointer items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3 text-sm dark:border-neutral-700 dark:bg-neutral-950">
+                  <input
+                    type="checkbox"
+                    checked={eduVisible}
+                    onChange={(e) => setEduVisible(e.target.checked)}
+                    className="h-4 w-4 accent-neutral-900 dark:accent-neutral-100"
+                  />
+                  <span>{eduVisible ? "Visible on public Education page" : "Hidden from public"}</span>
+                </label>
+              </Field>
             </div>
             <div className="flex flex-wrap gap-2 pt-2">
               <PrimaryButton type="submit" disabled={busy}>
@@ -746,6 +856,7 @@ export function AdminDashboard() {
                     setEduStart("");
                     setEduEnd("");
                     setEduTags([]);
+                    setEduVisible(true);
                   }}
                 >
                   Cancel
@@ -764,9 +875,27 @@ export function AdminDashboard() {
         <Section title="Experience History">
           <div className="space-y-3">
             {experience.map((row) => (
-              <div key={row.id} className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800 sm:flex-row sm:items-center sm:justify-between">
+              <div
+                key={row.id}
+                className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                  row.is_visible
+                    ? "border-neutral-200 dark:border-neutral-800"
+                    : "border-dashed border-neutral-300 bg-neutral-50/70 opacity-80 dark:border-neutral-700 dark:bg-neutral-900/40"
+                }`}
+              >
                 <div className="flex-1">
-                  <p className="font-semibold text-neutral-900 dark:text-neutral-50">{row.role}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-neutral-900 dark:text-neutral-50">{row.role}</p>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        row.is_visible
+                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                          : "bg-neutral-200 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                      }`}
+                    >
+                      {row.is_visible ? "Visible" : "Hidden"}
+                    </span>
+                  </div>
                   <p className="text-sm text-neutral-600 dark:text-neutral-400">{row.company} · {row.start_year}-{row.end_year}</p>
                   {row.tech_stack && row.tech_stack.length > 0 && (
                     <div className="mt-1 flex flex-wrap gap-1">
@@ -778,7 +907,16 @@ export function AdminDashboard() {
                     </div>
                   )}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void toggleVisibility("experience", row.id, row.is_visible)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                  >
+                    {row.is_visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                    {row.is_visible ? "Hide" : "Show"}
+                  </button>
                   <GhostButton
                     type="button"
                     disabled={busy}
@@ -790,6 +928,7 @@ export function AdminDashboard() {
                       setExpStart(row.start_year);
                       setExpEnd(row.end_year);
                       setExpTags(row.tech_stack ?? []);
+                      setExpVisible(row.is_visible !== false);
                     }}
                   >
                     Edit
@@ -832,6 +971,7 @@ export function AdminDashboard() {
                 start_year: expStart.trim(),
                 end_year: expEnd.trim(),
                 tech_stack: expTags,
+                is_visible: expVisible,
               };
               const res = expEditId
                 ? await supabase.from("experience").update(payload).eq("id", expEditId)
@@ -846,6 +986,7 @@ export function AdminDashboard() {
                 setExpStart("");
                 setExpEnd("");
                 setExpTags([]);
+                setExpVisible(true);
                 await reload();
                 await triggerRevalidate();
               }
@@ -873,6 +1014,17 @@ export function AdminDashboard() {
               <Field label="Description (one bullet per line)">
                 <TextArea value={expDescription} onChange={(e) => setExpDescription(e.target.value)} required rows={4} />
               </Field>
+              <Field label="Public Visibility">
+                <label className="flex h-[38px] cursor-pointer items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3 text-sm dark:border-neutral-700 dark:bg-neutral-950">
+                  <input
+                    type="checkbox"
+                    checked={expVisible}
+                    onChange={(e) => setExpVisible(e.target.checked)}
+                    className="h-4 w-4 accent-neutral-900 dark:accent-neutral-100"
+                  />
+                  <span>{expVisible ? "Visible on public Experience page" : "Hidden from public"}</span>
+                </label>
+              </Field>
             </div>
             <div className="flex flex-wrap gap-2 pt-2">
               <PrimaryButton type="submit" disabled={busy}>
@@ -890,6 +1042,7 @@ export function AdminDashboard() {
                     setExpStart("");
                     setExpEnd("");
                     setExpTags([]);
+                    setExpVisible(true);
                   }}
                 >
                   Cancel
@@ -908,11 +1061,27 @@ export function AdminDashboard() {
         <Section title="Project Portfolio">
           <div className="space-y-3">
             {projects.map((row) => (
-              <div key={row.id} className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800 sm:flex-row sm:items-center sm:justify-between">
+              <div
+                key={row.id}
+                className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                  row.is_visible
+                    ? "border-neutral-200 dark:border-neutral-800"
+                    : "border-dashed border-neutral-300 bg-neutral-50/70 opacity-80 dark:border-neutral-700 dark:bg-neutral-900/40"
+                }`}
+              >
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate font-semibold text-neutral-900 dark:text-neutral-50">{row.title}</p>
                     {row.github_url && <FaGithub className="h-3 w-3 text-neutral-400" />}
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        row.is_visible
+                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                          : "bg-neutral-200 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                      }`}
+                    >
+                      {row.is_visible ? "Visible" : "Hidden"}
+                    </span>
                   </div>
                   <p className="truncate text-xs text-neutral-600 dark:text-neutral-400">
                     {row.category}
@@ -920,7 +1089,16 @@ export function AdminDashboard() {
                     {row.tech_stack.length > 0 && ` · ${row.tech_stack.slice(0, 3).join(", ")}`}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void toggleVisibility("projects", row.id, row.is_visible)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                  >
+                    {row.is_visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                    {row.is_visible ? "Hide" : "Show"}
+                  </button>
                   <GhostButton
                     type="button"
                     disabled={busy}
@@ -935,6 +1113,7 @@ export function AdminDashboard() {
                       setProjYear(row.project_year ?? "");
                       setProjImageUrl(row.image_url ?? "");
                       setProjSubheading(row.subheading ?? "");
+                      setProjVisible(row.is_visible !== false);
                     }}
                   >
                     Edit
@@ -980,6 +1159,7 @@ export function AdminDashboard() {
                 project_year: projYear.trim() || null,
                 image_url: projImageUrl.trim() || null,
                 subheading: projSubheading.trim() || null,
+                is_visible: projVisible,
               };
               const res = projEditId
                 ? await supabase.from("projects").update(payload).eq("id", projEditId)
@@ -997,6 +1177,7 @@ export function AdminDashboard() {
                 setProjYear("");
                 setProjImageUrl("");
                 setProjSubheading("");
+                setProjVisible(true);
                 await reload();
                 await triggerRevalidate();
               }
@@ -1052,6 +1233,17 @@ export function AdminDashboard() {
               <Field label="Tech Stack (Tags)">
                 <TagInput value={projTags} onChange={setProjTags} />
               </Field>
+              <Field label="Public Visibility">
+                <label className="flex h-[38px] cursor-pointer items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3 text-sm dark:border-neutral-700 dark:bg-neutral-950">
+                  <input
+                    type="checkbox"
+                    checked={projVisible}
+                    onChange={(e) => setProjVisible(e.target.checked)}
+                    className="h-4 w-4 accent-neutral-900 dark:accent-neutral-100"
+                  />
+                  <span>{projVisible ? "Visible on public Projects page" : "Hidden from public"}</span>
+                </label>
+              </Field>
             </div>
             <div className="flex flex-wrap gap-2 pt-2">
               <PrimaryButton type="submit" disabled={busy}>
@@ -1072,6 +1264,7 @@ export function AdminDashboard() {
                     setProjYear("");
                     setProjImageUrl("");
                     setProjSubheading("");
+                    setProjVisible(true);
                   }}
                 >
                   Cancel Project Edit
@@ -1085,16 +1278,16 @@ export function AdminDashboard() {
   );
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-white dark:bg-neutral-950">
+    <div className="flex h-screen w-full overflow-hidden bg-white dark:bg-neutral-950 print:block print:h-auto print:overflow-visible print:bg-white">
       {/* Mobile Sidebar Overlay */}
       {isSidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden print:hidden"
           onClick={() => setIsSidebarOpen(false)}
         />
       )}
 
-      <aside className={`fixed inset-y-0 left-0 z-50 transform bg-white transition-all duration-300 ease-in-out dark:bg-neutral-900 lg:static lg:translate-x-0 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"} ${isSidebarCollapsed ? "w-20" : "w-64"} border-r border-neutral-200 dark:border-neutral-800 flex flex-col`}>
+      <aside className={`print:hidden fixed inset-y-0 left-0 z-50 transform bg-white transition-all duration-300 ease-in-out dark:bg-neutral-900 lg:static lg:translate-x-0 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"} ${isSidebarCollapsed ? "w-20" : "w-64"} border-r border-neutral-200 dark:border-neutral-800 flex flex-col`}>
         <div className={`flex h-16 items-center border-b border-neutral-200 dark:border-neutral-800 ${isSidebarCollapsed ? "justify-center px-0" : "px-6"}`}>
           {!isSidebarCollapsed && <span className="text-xl font-bold tracking-tight text-neutral-900 dark:text-neutral-50">Admin</span>}
           <button
@@ -1145,9 +1338,9 @@ export function AdminDashboard() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex flex-1 flex-col overflow-hidden print:block print:overflow-visible">
         {/* Top Header */}
-        <header className="flex h-16 shrink-0 items-center justify-between border-b border-neutral-200 bg-white/80 px-4 backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-950/80 md:px-8">
+        <header className="print:hidden flex h-16 shrink-0 items-center justify-between border-b border-neutral-200 bg-white/80 px-4 backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-950/80 md:px-8">
           <div className="flex items-center gap-4">
             <button
               onClick={() => setIsSidebarOpen(true)}
@@ -1170,10 +1363,10 @@ export function AdminDashboard() {
         </header>
 
         {/* Scrollable Area */}
-        <main className="flex-1 overflow-y-auto bg-neutral-50 p-4 dark:bg-neutral-950 md:p-8">
-          <div className="mx-auto w-full max-w-7xl">
+        <main className="flex-1 overflow-y-auto bg-neutral-50 p-4 dark:bg-neutral-950 md:p-8 print:overflow-visible print:bg-white print:p-0">
+          <div className="mx-auto w-full max-w-7xl print:max-w-none">
             {banner && (
-              <div className={`mb-6 flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${banner.kind === "error"
+              <div className={`print:hidden mb-6 flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${banner.kind === "error"
                 ? "border-red-200 bg-red-50 text-red-900 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-300"
                 : "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-900/20 dark:text-emerald-300"
                 }`}>
@@ -1187,13 +1380,40 @@ export function AdminDashboard() {
                 <div className="h-8 w-8 animate-spin rounded-full border-2 border-neutral-300 border-t-black dark:border-neutral-700 dark:border-t-white" />
               </div>
             ) : (
-              <div className="space-y-6 pb-12">
+              <div className="space-y-6 pb-12 print:pb-0">
                 {activeSection === "dashboard" && renderMetricsDashboard()}
                 {activeSection === "profile" && renderProfileSection()}
                 {activeSection === "about" && renderAboutSection()}
+                {activeSection === "skills" && (
+                  <SkillsAdmin
+                    supabase={supabase}
+                    categories={skillCategories}
+                    busy={busy}
+                    setBusy={setBusy}
+                    setBanner={setBanner}
+                    reload={reload}
+                    triggerRevalidate={triggerRevalidate}
+                  />
+                )}
                 {activeSection === "education" && renderEducationSection()}
                 {activeSection === "experience" && renderExperienceSection()}
                 {activeSection === "projects" && renderProjectsSection()}
+                {activeSection === "resumes" && (
+                  <ResumeAdmin
+                    supabase={supabase}
+                    resumes={resumes}
+                    profile={profiles[0] ?? null}
+                    aboutRows={aboutRows}
+                    skillCategories={skillCategories}
+                    projects={projects}
+                    experience={experience}
+                    education={education}
+                    busy={busy}
+                    setBusy={setBusy}
+                    setBanner={setBanner}
+                    reloadResumes={reloadResumes}
+                  />
+                )}
               </div>
             )}
           </div>

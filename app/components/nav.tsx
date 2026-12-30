@@ -9,6 +9,7 @@ import { ThemeSwitch } from "./theme-switch";
 const navItems = {
   "/": { name: "Home" },
   "/projects": { name: "Projects" },
+  "/skills": { name: "Skills" },
   "/experience": { name: "Experience" },
   "/education": { name: "Education" },
 };
@@ -117,7 +118,7 @@ export function Navbar() {
             isMenuOpen ? "translate-y-0" : "-translate-y-2"
           }`}
         >
-          <div className="flex flex-row gap-1 rounded-lg border border-neutral-200 bg-white p-2 dark:border-neutral-700 dark:bg-neutral-900">
+          <div className="flex flex-wrap gap-1 rounded-lg border border-neutral-200 bg-white p-2 dark:border-neutral-700 dark:bg-neutral-900">
             {Object.entries(navItems).map(([path, { name }]) => {
               const isActive = pathname === path;
               return (
@@ -125,7 +126,7 @@ export function Navbar() {
                   key={path}
                   href={path}
                   onClick={closeMenu}
-                  className={`flex-1 rounded-md px-1.5 py-2 text-center text-base ${
+                  className={`flex-1 whitespace-nowrap rounded-md px-2.5 py-2 text-center text-sm font-medium ${
                     isActive
                       ? "bg-neutral-100 dark:bg-neutral-800"
                       : "text-neutral-800 dark:text-neutral-100"
