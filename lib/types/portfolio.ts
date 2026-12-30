@@ -70,12 +70,7 @@ export type SkillRow = {
   id: string;
   category_id: string;
   name: string;
-  icon: string | null;
-  proficiency: string | null;
-  description: string | null;
-  url: string | null;
   sort_order: number;
-  is_visible: boolean;
   created_at: string;
 };
 
@@ -180,13 +175,6 @@ export const RESUME_SECTION_TYPES: {
   { value: "education", label: "Education", defaultTitle: "EDUCATION" },
   { value: "custom", label: "Custom Section", defaultTitle: "ADDITIONAL" },
 ];
-
-export const SKILL_PROFICIENCY_LEVELS = [
-  "Beginner",
-  "Intermediate",
-  "Advanced",
-  "Expert",
-] as const;
 
 export const PROJECT_CATEGORIES = [
   "All",

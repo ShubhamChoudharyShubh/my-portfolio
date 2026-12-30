@@ -189,7 +189,6 @@ export function SkillsAdmin({
           category_id: categoryId,
           name: skillName,
           sort_order: idx,
-          is_visible: true,
         }));
         const { error: insErr } = await supabase.from("skills").insert(rows);
         if (insErr) throw insErr;

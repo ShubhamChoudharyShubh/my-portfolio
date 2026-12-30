@@ -1,56 +1,55 @@
 import type {
-  AboutRow,
-  EducationRow,
-  ExperienceRow,
-  ProfileRow,
-  ProjectRow,
   ResumeBullet,
   ResumeFull,
   ResumeItemRow,
   ResumeLink,
   ResumeSectionType,
   ResumeSectionWithItems,
-  SkillCategoryWithSkills,
 } from "@/lib/types/portfolio";
-import { stripHtmlToMarkdownLinks } from "./links";
+
+export type ResumeJSONBullet = {
+  text: string;
+  sub_bullets?: string[];
+};
+
+export type ResumeJSONItem = {
+  title: string;
+  subtitle?: string;
+  meta_left?: string;
+  date_label?: string;
+  location?: string;
+  url?: string;
+  url_label?: string;
+  secondary_url?: string;
+  secondary_url_label?: string;
+  body?: string;
+  bullets?: ResumeJSONBullet[];
+  tags?: string[];
+  is_visible?: boolean;
+};
 
 export type ResumeJSONSection = {
   section_type: ResumeSectionType;
   title: string;
-  is_visible: boolean;
-  items: {
-    title: string;
-    subtitle?: string;
-    meta_left?: string;
-    date_label?: string;
-    location?: string;
-    url?: string;
-    url_label?: string;
-    secondary_url?: string;
-    secondary_url_label?: string;
-    body?: string;
-    bullets?: { text: string; sub_bullets?: string[] }[];
-    tags?: string[];
-    is_visible: boolean;
-  }[];
+  is_visible?: boolean;
+  items?: ResumeJSONItem[];
 };
 
 export type ResumeExportPayload = {
   schema_version: "1.0";
   _instructions: string;
-  exported_at: string;
   resume_meta: {
     name: string;
-    target_role: string;
+    target_role?: string;
     full_name: string;
-    title: string;
-    subtitle: string;
-    email: string;
-    phone: string;
-    location: string;
-    links: { label: string; url: string; is_visible: boolean }[];
-    summary: string;
-    summary_visible: boolean;
+    title?: string;
+    subtitle?: string;
+    email?: string;
+    phone?: string;
+    location?: string;
+    links?: { label: string; url: string; is_visible?: boolean }[];
+    summary?: string;
+    summary_visible?: boolean;
   };
   sections: ResumeJSONSection[];
 };
@@ -62,292 +61,112 @@ export function uid(prefix = "id"): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function nonEmpty(value?: string | null): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
 /**
- * Exports ONLY the currently open resume into clean, compact JSON
- * ready to copy, modify (add/edit/remove/reorder), and re-import.
+ * Exports ONLY the currently open resume into clean, minimal JSON
+ * (omitting empty fields, empty arrays, and default true visibility flags).
  */
 export function buildCurrentResumeExportJSON(
   resume: ResumeFull,
 ): ResumeExportPayload {
+  const resumeMeta: ResumeExportPayload["resume_meta"] = {
+    name: resume.name,
+    full_name: resume.full_name,
+  };
+
+  const targetRole = nonEmpty(resume.target_role);
+  if (targetRole) resumeMeta.target_role = targetRole;
+  const title = nonEmpty(resume.title);
+  if (title) resumeMeta.title = title;
+  const subtitle = nonEmpty(resume.subtitle);
+  if (subtitle) resumeMeta.subtitle = subtitle;
+  const email = nonEmpty(resume.email);
+  if (email) resumeMeta.email = email;
+  const phone = nonEmpty(resume.phone);
+  if (phone) resumeMeta.phone = phone;
+  const location = nonEmpty(resume.location);
+  if (location) resumeMeta.location = location;
+
+  const links = resume.links
+    .filter((l) => nonEmpty(l.label) || nonEmpty(l.url))
+    .map((l) => {
+      const entry: { label: string; url: string; is_visible?: boolean } = {
+        label: l.label,
+        url: l.url,
+      };
+      if (!l.is_visible) entry.is_visible = false;
+      return entry;
+    });
+  if (links.length > 0) resumeMeta.links = links;
+
+  const summary = nonEmpty(resume.summary);
+  if (summary) resumeMeta.summary = summary;
+  if (!resume.summary_visible) resumeMeta.summary_visible = false;
+
+  const sections: ResumeJSONSection[] = resume.sections.map((s) => {
+    const sec: ResumeJSONSection = {
+      section_type: s.section_type,
+      title: s.title,
+    };
+    if (!s.is_visible) sec.is_visible = false;
+
+    const items: ResumeJSONItem[] = s.items.map((item) => {
+      const cleanItem: ResumeJSONItem = {
+        title: item.title,
+      };
+      const itemSubtitle = nonEmpty(item.subtitle);
+      if (itemSubtitle) cleanItem.subtitle = itemSubtitle;
+      const metaLeft = nonEmpty(item.meta_left);
+      if (metaLeft) cleanItem.meta_left = metaLeft;
+      const dateLabel = nonEmpty(item.date_label);
+      if (dateLabel) cleanItem.date_label = dateLabel;
+      const itemLocation = nonEmpty(item.location);
+      if (itemLocation) cleanItem.location = itemLocation;
+      const url = nonEmpty(item.url);
+      if (url) cleanItem.url = url;
+      const urlLabel = nonEmpty(item.url_label);
+      if (url && urlLabel) cleanItem.url_label = urlLabel;
+      const secondaryUrl = nonEmpty(item.secondary_url);
+      if (secondaryUrl) cleanItem.secondary_url = secondaryUrl;
+      const secondaryUrlLabel = nonEmpty(item.secondary_url_label);
+      if (secondaryUrl && secondaryUrlLabel) {
+        cleanItem.secondary_url_label = secondaryUrlLabel;
+      }
+      const body = nonEmpty(item.body);
+      if (body) cleanItem.body = body;
+
+      const bullets: ResumeJSONBullet[] = item.bullets
+        .filter((b) => nonEmpty(b.text) || (b.sub_bullets && b.sub_bullets.length > 0))
+        .map((b) => {
+          const cleanBullet: ResumeJSONBullet = { text: b.text };
+          const subs = (b.sub_bullets ?? []).map((x) => x.trim()).filter(Boolean);
+          if (subs.length > 0) cleanBullet.sub_bullets = subs;
+          return cleanBullet;
+        });
+      if (bullets.length > 0) cleanItem.bullets = bullets;
+
+      const tags = item.tags.map((t) => t.trim()).filter(Boolean);
+      if (tags.length > 0) cleanItem.tags = tags;
+
+      if (!item.is_visible) cleanItem.is_visible = false;
+      return cleanItem;
+    });
+
+    if (items.length > 0) {
+      sec.items = items;
+    }
+    return sec;
+  });
+
   return {
     schema_version: "1.0",
     _instructions:
-      "Edit, add, remove, or reorder fields inside resume_meta and sections[]. Set is_visible to true/false to show or hide items or sections. Use [Label](https://example.com) for clickable links and **bold** for emphasis. Valid section_type values: summary, skills, projects, experience, achievements, education, custom. Re-import via Admin -> Resumes -> Import JSON.",
-    exported_at: new Date().toISOString(),
-    resume_meta: {
-      name: resume.name,
-      target_role: resume.target_role ?? "",
-      full_name: resume.full_name,
-      title: resume.title ?? "",
-      subtitle: resume.subtitle ?? "",
-      email: resume.email ?? "",
-      phone: resume.phone ?? "",
-      location: resume.location ?? "",
-      links: resume.links.map((l) => ({
-        label: l.label,
-        url: l.url,
-        is_visible: l.is_visible,
-      })),
-      summary: resume.summary ?? "",
-      summary_visible: resume.summary_visible,
-    },
-    sections: resume.sections.map((s) => ({
-      section_type: s.section_type,
-      title: s.title,
-      is_visible: s.is_visible,
-      items: s.items.map((item) => ({
-        title: item.title,
-        subtitle: item.subtitle ?? "",
-        meta_left: item.meta_left ?? "",
-        date_label: item.date_label ?? "",
-        location: item.location ?? "",
-        url: item.url ?? "",
-        url_label: item.url_label ?? "",
-        secondary_url: item.secondary_url ?? "",
-        secondary_url_label: item.secondary_url_label ?? "",
-        body: item.body ?? "",
-        bullets: item.bullets.map((b) => ({
-          text: b.text,
-          sub_bullets: b.sub_bullets ?? [],
-        })),
-        tags: item.tags,
-        is_visible: item.is_visible,
-      })),
-    })),
-  };
-}
-
-export function buildResumeDraftFromPortfolio(params: {
-  name: string;
-  targetRole: string;
-  profile: ProfileRow | null;
-  aboutRows: AboutRow[];
-  skillCategories: SkillCategoryWithSkills[];
-  projects: ProjectRow[];
-  experience: ExperienceRow[];
-  education: EducationRow[];
-  defaultEmail?: string;
-  defaultLinks?: { label: string; url: string }[];
-}): ResumeFull {
-  const resumeId = uid("resume");
-  const now = new Date().toISOString();
-  const {
-    name,
-    targetRole,
-    profile,
-    aboutRows,
-    skillCategories,
-    projects,
-    experience,
-    education,
-    defaultEmail = "",
-    defaultLinks = [],
-  } = params;
-
-  const summarySecId = uid("sec");
-  const skillsSecId = uid("sec");
-  const projectsSecId = uid("sec");
-  const expSecId = uid("sec");
-  const achSecId = uid("sec");
-  const eduSecId = uid("sec");
-
-  const summaryText = profile?.bio
-    ? stripHtmlToMarkdownLinks(profile.bio)
-    : aboutRows[0]?.description
-      ? stripHtmlToMarkdownLinks(aboutRows[0].description)
-      : "";
-
-  const links: ResumeLink[] = defaultLinks
-    .filter((l) => l.url)
-    .map((l) => ({
-      id: uid("lnk"),
-      label: l.label,
-      url: l.url,
-      is_visible: true,
-    }));
-
-  const sections: ResumeSectionWithItems[] = [
-    {
-      id: summarySecId,
-      resume_id: resumeId,
-      section_type: "summary",
-      title: "SUMMARY",
-      sort_order: 0,
-      is_visible: true,
-      created_at: now,
-      items: [],
-    },
-    {
-      id: skillsSecId,
-      resume_id: resumeId,
-      section_type: "skills",
-      title: "SKILLS",
-      sort_order: 1,
-      is_visible: true,
-      created_at: now,
-      items: skillCategories.map((cat, idx): ResumeItemRow => ({
-        id: uid("item"),
-        resume_id: resumeId,
-        section_id: skillsSecId,
-        source_type: "skill_category",
-        source_id: cat.id,
-        title: cat.name,
-        subtitle: null,
-        meta_left: null,
-        date_label: null,
-        location: null,
-        url: null,
-        url_label: null,
-        secondary_url: null,
-        secondary_url_label: null,
-        body: null,
-        bullets: [],
-        tags: cat.skills.map((s) => s.name),
-        sort_order: idx,
-        is_visible: cat.is_visible,
-        created_at: now,
-      })),
-    },
-    {
-      id: projectsSecId,
-      resume_id: resumeId,
-      section_type: "projects",
-      title: "PROJECTS",
-      sort_order: 2,
-      is_visible: true,
-      created_at: now,
-      items: projects.map((p, idx): ResumeItemRow => {
-        const lines = stripHtmlToMarkdownLinks(p.description)
-          .split(/\r?\n/)
-          .map((l) => l.replace(/^[-•*]\s*/, "").trim())
-          .filter(Boolean);
-        return {
-          id: uid("item"),
-          resume_id: resumeId,
-          section_id: projectsSecId,
-          source_type: "project",
-          source_id: p.id,
-          title: p.title,
-          subtitle: p.subheading ?? null,
-          meta_left: null,
-          date_label: p.project_year ?? null,
-          location: null,
-          url: p.live_url ?? p.github_url ?? null,
-          url_label: p.live_url ? "Live" : p.github_url ? "Github" : null,
-          secondary_url: p.live_url && p.github_url ? p.github_url : null,
-          secondary_url_label: p.live_url && p.github_url ? "Github" : null,
-          body: null,
-          bullets: lines.map((text): ResumeBullet => ({
-            id: uid("b"),
-            text,
-            sub_bullets: [],
-          })),
-          tags: [...p.tech_stack],
-          sort_order: idx,
-          is_visible: p.is_visible,
-          created_at: now,
-        };
-      }),
-    },
-    {
-      id: expSecId,
-      resume_id: resumeId,
-      section_type: "experience",
-      title: "PROFESSIONAL EXPERIENCE",
-      sort_order: 3,
-      is_visible: true,
-      created_at: now,
-      items: experience.map((e, idx): ResumeItemRow => {
-        const lines = stripHtmlToMarkdownLinks(e.description)
-          .split(/\r?\n/)
-          .map((l) => l.replace(/^[-•*]\s*/, "").trim())
-          .filter(Boolean);
-        return {
-          id: uid("item"),
-          resume_id: resumeId,
-          section_id: expSecId,
-          source_type: "experience",
-          source_id: e.id,
-          title: e.role,
-          subtitle: e.company,
-          meta_left: null,
-          date_label: [e.start_year, e.end_year].filter(Boolean).join(" – "),
-          location: null,
-          url: null,
-          url_label: null,
-          secondary_url: null,
-          secondary_url_label: null,
-          body: null,
-          bullets: lines.map((text): ResumeBullet => ({
-            id: uid("b"),
-            text,
-            sub_bullets: [],
-          })),
-          tags: [...e.tech_stack],
-          sort_order: idx,
-          is_visible: e.is_visible,
-          created_at: now,
-        };
-      }),
-    },
-    {
-      id: achSecId,
-      resume_id: resumeId,
-      section_type: "achievements",
-      title: "ACHIEVEMENTS",
-      sort_order: 4,
-      is_visible: true,
-      created_at: now,
-      items: [],
-    },
-    {
-      id: eduSecId,
-      resume_id: resumeId,
-      section_type: "education",
-      title: "EDUCATION",
-      sort_order: 5,
-      is_visible: true,
-      created_at: now,
-      items: education.map((ed, idx): ResumeItemRow => ({
-        id: uid("item"),
-        resume_id: resumeId,
-        section_id: eduSecId,
-        source_type: "education",
-        source_id: ed.id,
-        title: ed.institute,
-        subtitle: [ed.title, ed.field].filter(Boolean).join(" – "),
-        meta_left: ed.score ?? null,
-        date_label: [ed.start_year, ed.end_year].filter(Boolean).join(" – "),
-        location: null,
-        url: null,
-        url_label: null,
-        secondary_url: null,
-        secondary_url_label: null,
-        body: null,
-        bullets: [],
-        tags: [...ed.tech_stack],
-        sort_order: idx,
-        is_visible: ed.is_visible,
-        created_at: now,
-      })),
-    },
-  ];
-
-  return {
-    id: resumeId,
-    name,
-    target_role: targetRole || null,
-    full_name: profile?.name ?? "",
-    title: profile?.title ?? null,
-    subtitle: null,
-    email: defaultEmail || null,
-    phone: null,
-    location: null,
-    links,
-    summary: summaryText || null,
-    summary_visible: true,
-    created_at: now,
-    updated_at: now,
+      "Edit, add, remove, or reorder fields inside resume_meta and sections[]. Empty fields are omitted; omitted is_visible defaults to true (set is_visible: false to hide). Use [Label](https://example.com) for links and **bold** for emphasis. Valid section_type: summary, skills, projects, experience, achievements, education, custom. Re-import via Admin -> Resumes -> Import JSON.",
+    resume_meta: resumeMeta,
     sections,
   };
 }

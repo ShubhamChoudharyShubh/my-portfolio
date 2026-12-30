@@ -2,8 +2,6 @@ import "./global.css";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { ThemeProvider } from "./components/theme-switch";
-import { Navbar } from "./components/nav";
-import Footer from "./components/footer";
 import { metaData } from "./config";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -53,24 +51,6 @@ export default function RootLayout({
     <html lang="en" className={inter.className} suppressHydrationWarning>
       <head>
         <meta name="google-site-verification" content="hvA4F9u58bfFIbD1tyBx_vgBPzPcjpanCGo1VBQtZ1c" />
-        <link
-          rel="alternate"
-          type="application/rss+xml"
-          href="/rss.xml"
-          title="RSS Feed"
-        />
-        <link
-          rel="alternate"
-          type="application/atom+xml"
-          href="/atom.xml"
-          title="Atom Feed"
-        />
-        <link
-          rel="alternate"
-          type="application/feed+json"
-          href="/feed.json"
-          title="JSON Feed"
-        />
       </head>
       <body className="antialiased font-sans">
         <ThemeProvider>

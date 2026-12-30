@@ -152,16 +152,6 @@ export async function fetchProjectsPaginated(
   if (onlyVisible) {
     catQuery = catQuery.eq("is_visible", true);
   }
-  const catRes = await catQuery;
-  if (catRes.error) throw catRes.error;
-  const uniqueCategories = Array.from(
-    new Set(
-      (catRes.data ?? [])
-        .map((row) => (row as { category?: string | null }).category)
-        .filter((c): c is string => Boolean(c)),
-    ),
-  ).sort((a, b) => a.localeCompare(b));
-  const categories = ["All", ...uniqueCategories];
 
   const runPageQuery = async (targetPage: number, useSortOrder: boolean) => {
     const from = (targetPage - 1) * pageSize;
@@ -187,7 +177,20 @@ export async function fetchProjectsPaginated(
   };
 
   let useSortOrder = true;
-  let res = await runPageQuery(requestedPage, useSortOrder);
+  let [catRes, res] = await Promise.all([
+    catQuery,
+    runPageQuery(requestedPage, useSortOrder),
+  ]);
+
+  if (catRes.error) throw catRes.error;
+  const uniqueCategories = Array.from(
+    new Set(
+      (catRes.data ?? [])
+        .map((row) => (row as { category?: string | null }).category)
+        .filter((c): c is string => Boolean(c)),
+    ),
+  ).sort((a, b) => a.localeCompare(b));
+  const categories = ["All", ...uniqueCategories];
 
   if (res.error && isMissingSortOrderError(res.error)) {
     useSortOrder = false;
@@ -232,15 +235,14 @@ export async function fetchSkillsByCategory(
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true });
 
-  let skillQuery = supabase
+  const skillQuery = supabase
     .from("skills")
-    .select("*")
+    .select("id, category_id, name, sort_order, created_at")
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true });
 
   if (onlyVisible) {
     catQuery = catQuery.eq("is_visible", true);
-    skillQuery = skillQuery.eq("is_visible", true);
   }
 
   const [catsRes, skillsRes] = await Promise.all([catQuery, skillQuery]);
@@ -253,10 +255,7 @@ export async function fetchSkillsByCategory(
   const map = new Map<string, SkillRow[]>();
   for (const skill of skills) {
     const list = map.get(skill.category_id) ?? [];
-    list.push({
-      ...skill,
-      is_visible: skill.is_visible !== false,
-    });
+    list.push(skill);
     map.set(skill.category_id, list);
   }
 

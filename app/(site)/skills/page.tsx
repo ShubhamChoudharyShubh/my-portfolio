@@ -4,8 +4,7 @@ import { fetchSkillsByCategory } from "@/lib/data/portfolio";
 import { SkillIcon } from "@/lib/skills/icons";
 import { createPublicSupabaseClient } from "@/lib/supabase/server";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 3600;
 
 export default async function SkillsPage() {
   const supabase = createPublicSupabaseClient();

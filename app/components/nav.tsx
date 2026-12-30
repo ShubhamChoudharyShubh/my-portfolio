@@ -73,6 +73,7 @@ export function Navbar() {
               <Link
                 key={path}
                 href={path}
+                prefetch={true}
                 title={collapsed ? name : undefined}
                 aria-current={isActive ? "page" : undefined}
                 className={`flex items-center rounded-xl text-sm font-medium transition-colors ${
@@ -117,6 +118,7 @@ export function Navbar() {
               <Link
                 key={path}
                 href={path}
+                prefetch={true}
                 aria-label={name}
                 aria-current={isActive ? "page" : undefined}
                 className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition-colors ${
