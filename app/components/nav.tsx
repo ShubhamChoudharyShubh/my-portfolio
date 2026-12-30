@@ -1,26 +1,21 @@
 "use client";
 
-import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X } from "lucide-react";
+import { Briefcase, Code2, GraduationCap, Home, Wrench } from "lucide-react";
 import { ThemeSwitch } from "./theme-switch";
 
-const navItems = {
-  "/": { name: "Home" },
-  "/projects": { name: "Projects" },
-  "/skills": { name: "Skills" },
-  "/experience": { name: "Experience" },
-  "/education": { name: "Education" },
-};
+const navItems = [
+  { path: "/", name: "Home", shortName: "Home", icon: Home },
+  { path: "/projects", name: "Projects", shortName: "Projects", icon: Code2 },
+  { path: "/skills", name: "Skills", shortName: "Skills", icon: Wrench },
+  { path: "/experience", name: "Experience", shortName: "Work", icon: Briefcase },
+  { path: "/education", name: "Education", shortName: "Study", icon: GraduationCap },
+];
 
 export function Navbar() {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const pathname = usePathname();
-
-  const toggleMenu = () => setIsMenuOpen((prev) => !prev);
-  const closeMenu = () => setIsMenuOpen(false);
 
   return (
     <>
@@ -40,7 +35,7 @@ export function Navbar() {
 
           {/* Desktop nav links — visible on lg+ */}
           <div className="hidden lg:flex items-center gap-1">
-            {Object.entries(navItems).map(([path, { name }]) => {
+            {navItems.map(({ path, name }) => {
               const isActive = pathname === path;
               return (
                 <Link
@@ -61,67 +56,48 @@ export function Navbar() {
             </div>
           </div>
 
-          {/* Mobile/Tablet top bar: ONLY Dark/Light toggle (no menu icon here) */}
+          {/* Mobile/Tablet top bar: ONLY Dark/Light toggle */}
           <div className="flex items-center lg:hidden">
             <ThemeSwitch />
           </div>
         </div>
       </nav>
 
-      {/* Mobile/Tablet bottom menu overlay & drawer */}
-      {isMenuOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px] lg:hidden"
-          onClick={closeMenu}
-          aria-hidden
-        />
-      )}
-
-      <div className="fixed inset-x-0 bottom-4 z-50 flex flex-col items-center px-4 lg:hidden pointer-events-none">
-        {/* Expanded pages sheet above bottom menu button */}
-        <div
-          id="mobile-bottom-nav"
-          aria-hidden={!isMenuOpen}
-          className={`mb-2 w-full max-w-sm origin-bottom transition-all duration-200 ease-out ${
-            isMenuOpen
-              ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
-              : "pointer-events-none translate-y-3 scale-95 opacity-0"
-          }`}
-        >
-          <div className="grid grid-cols-1 gap-1 rounded-2xl border border-neutral-200 bg-white/95 p-2 shadow-xl backdrop-blur-md dark:border-neutral-700 dark:bg-neutral-900/95">
-            {Object.entries(navItems).map(([path, { name }]) => {
-              const isActive = pathname === path;
-              return (
-                <Link
-                  key={path}
-                  href={path}
-                  onClick={closeMenu}
-                  className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${
+      {/* Mobile/Tablet app-style bottom icon tab bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-neutral-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-950/95 lg:hidden"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-5">
+          {navItems.map(({ path, name, shortName, icon: Icon }) => {
+            const isActive = pathname === path;
+            return (
+              <Link
+                key={path}
+                href={path}
+                aria-label={name}
+                aria-current={isActive ? "page" : undefined}
+                className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
+                  isActive
+                    ? "text-neutral-900 dark:text-neutral-50"
+                    : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
                     isActive
                       ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
-                      : "text-neutral-800 hover:bg-neutral-100 dark:text-neutral-100 dark:hover:bg-neutral-800"
+                      : "bg-transparent"
                   }`}
                 >
-                  {name}
-                </Link>
-              );
-            })}
-          </div>
+                  <Icon className="h-[18px] w-[18px]" strokeWidth={isActive ? 2.2 : 1.8} />
+                </span>
+                <span className="leading-none">{shortName}</span>
+              </Link>
+            );
+          })}
         </div>
-
-        {/* Bottom Menu toggle button */}
-        <button
-          type="button"
-          onClick={toggleMenu}
-          aria-expanded={isMenuOpen}
-          aria-controls="mobile-bottom-nav"
-          aria-label={isMenuOpen ? "Close navigation menu" : "Open navigation menu"}
-          className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-neutral-300 bg-white/95 px-5 py-2.5 text-sm font-semibold text-neutral-900 shadow-lg backdrop-blur-md transition active:scale-95 dark:border-neutral-700 dark:bg-neutral-900/95 dark:text-neutral-50"
-        >
-          {isMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-          <span>{isMenuOpen ? "Close" : "Menu"}</span>
-        </button>
-      </div>
+      </nav>
     </>
   );
 }
