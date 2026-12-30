@@ -49,6 +49,7 @@ import {
   ExternalLink,
   Link2,
 } from "lucide-react";
+import { AnalyticsDashboard } from "./components/analytics-dashboard";
 import { ResumeAdmin } from "./components/resume-admin";
 import { SkillsAdmin } from "./components/skills-admin";
 import { FaGithub } from "react-icons/fa6";
@@ -94,22 +95,6 @@ function Section({
   );
 }
 
-const MOCK_TRAFFIC_DATA = [
-  { day: "01 Apr", visitors: 120, views: 450 },
-  { day: "02 Apr", visitors: 150, views: 520 },
-  { day: "03 Apr", visitors: 180, views: 610 },
-  { day: "04 Apr", visitors: 140, views: 480 },
-  { day: "05 Apr", visitors: 210, views: 730 },
-  { day: "06 Apr", visitors: 250, views: 890 },
-  { day: "07 Apr", visitors: 230, views: 820 },
-];
-
-const MOCK_STATS = [
-  { label: "Total Visitors", value: "2,480", icon: User, color: "text-blue-500" },
-  { label: "Page Views", value: "10,240", icon: BarChart3, color: "text-purple-500" },
-  { label: "Avg. Session", value: "2m 45s", icon: TrendingUp, color: "text-emerald-500" },
-  { label: "Top Region", value: "India", icon: Globe, color: "text-amber-500" },
-];
 
 export function AdminDashboard() {
   const router = useRouter();
@@ -196,8 +181,6 @@ export function AdminDashboard() {
   const [activeSection, setActiveSection] = useState("dashboard");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [trafficData, setTrafficData] = useState<any[]>([]);
-  const [visitorStats, setVisitorStats] = useState({ total_views: 0, unique_visitors: 0, bounce_rate: "0%" });
 
   const navItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -298,23 +281,6 @@ export function AdminDashboard() {
       })) as ProjectRow[],
     );
 
-    // Fallback to Dummy Traffic Stats
-    setVisitorStats({
-      total_views: 1248,
-      unique_visitors: 482,
-      bounce_rate: "32%"
-    });
-
-    setTrafficData([
-      { day: "06 Apr", visitors: 45, views: 120 },
-      { day: "07 Apr", visitors: 52, views: 145 },
-      { day: "08 Apr", visitors: 38, views: 98 },
-      { day: "09 Apr", visitors: 65, views: 180 },
-      { day: "10 Apr", visitors: 48, views: 130 },
-      { day: "11 Apr", visitors: 72, views: 210 },
-      { day: "12 Apr", visitors: 58, views: 165 },
-    ]);
-
     setBusy(false);
     setInitializing(false);
   }, [supabase]);
@@ -368,76 +334,9 @@ export function AdminDashboard() {
     return <SupabaseMissing />;
   }
 
-  const renderMetricsDashboard = () => {
-    const statsArr = [
-      { label: "Total Page Views", value: visitorStats.total_views.toLocaleString(), icon: BarChart3, color: "text-blue-500" },
-      { label: "Est. Visitors", value: Math.ceil(visitorStats.unique_visitors).toLocaleString(), icon: User, color: "text-purple-500" },
-      { label: "Bounce Rate", value: visitorStats.bounce_rate, icon: TrendingUp, color: "text-emerald-500" },
-      { label: "Top Region", value: "India", icon: Globe, color: "text-amber-500" },
-    ];
-
-    return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {statsArr.map((stat) => (
-            <div key={stat.label} className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm dark:border-neutral-800 dark:bg-neutral-900/50">
-              <div className="flex items-center gap-4">
-                <div className={`rounded-xl bg-neutral-100 p-3 dark:bg-neutral-800 ${stat.color}`}>
-                  <stat.icon size={24} />
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-neutral-500 dark:text-neutral-400">{stat.label}</p>
-                  <p className="text-2xl font-bold text-neutral-900 dark:text-neutral-50">{stat.value}</p>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Section title="Traffic Overview" description="Monthly visitors and page views">
-            <div className="h-[300px] w-full pt-4">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={trafficData.length > 0 ? trafficData : MOCK_TRAFFIC_DATA}>
-                  <defs>
-                    <linearGradient id="colorViews" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.1} />
-                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#88888820" />
-                  <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#888' }} dy={10} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#888' }} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#171717', border: 'none', borderRadius: '12px', color: '#fff' }}
-                    itemStyle={{ color: '#fff' }}
-                  />
-                  <Area type="monotone" dataKey="views" stroke="#3b82f6" strokeWidth={2} fillOpacity={1} fill="url(#colorViews)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </Section>
-
-          <Section title="Visitor Activity" description="Daily unique visitors">
-            <div className="h-[300px] w-full pt-4">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={trafficData.length > 0 ? trafficData : MOCK_TRAFFIC_DATA}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#88888820" />
-                  <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#888' }} dy={10} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#888' }} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#171717', border: 'none', borderRadius: '12px', color: '#fff' }}
-                    itemStyle={{ color: '#fff' }}
-                  />
-                  <Bar dataKey="visitors" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </Section>
-        </div>
-      </div>
-    );
-  };
+  const renderMetricsDashboard = () => (
+    <AnalyticsDashboard supabase={supabase} />
+  );
 
   const renderProfileSection = () => (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-8 items-start">
@@ -1191,14 +1090,7 @@ export function AdminDashboard() {
               <Field label="Subheading">
                 <TextInput value={projSubheading} onChange={(e) => setProjSubheading(e.target.value)} placeholder="Short catchphrase or summary..." />
               </Field>
-              <Field
-                label="Description"
-                onAction={{
-                  icon: Link2,
-                  label: "Link",
-                  onClick: () => insertLink(projDescRef, setProjDescription),
-                }}
-              >
+              <Field label="Description">
                 <TextArea
                   ref={projDescRef}
                   value={projDescription}
@@ -1228,7 +1120,18 @@ export function AdminDashboard() {
                 </Field>
               </div>
               <Field label="Image URL">
-                <TextInput value={projImageUrl} onChange={(e) => setProjImageUrl(e.target.value)} placeholder="Supabase URL or external..." />
+                <TextInput value={projImageUrl} onChange={(e) => setProjImageUrl(e.target.value)} placeholder="Supabase, Hostinger, WordPress, or any image URL..." />
+                {projImageUrl.trim() && (
+                  <div className="mt-2 overflow-hidden rounded-lg border border-neutral-200 bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={projImageUrl.trim()}
+                      alt="Preview"
+                      referrerPolicy="no-referrer"
+                      className="h-32 w-full object-cover"
+                    />
+                  </div>
+                )}
               </Field>
               <Field label="Tech Stack (Tags)">
                 <TagInput value={projTags} onChange={setProjTags} />

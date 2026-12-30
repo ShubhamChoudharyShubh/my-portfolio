@@ -70,9 +70,9 @@ export default async function Page() {
   return (
     <section className="space-y-8">
       <div className="flex flex-col gap-8 lg:flex-row lg:gap-12 lg:items-start">
-        {/* Dot Portrait — right side on desktop, top on mobile */}
-        <div className="order-1 lg:order-2 flex justify-center lg:justify-end lg:shrink-0 lg:w-[260px]">
-          <div className="w-full max-w-[260px] lg:max-w-none">
+        {/* Dot Portrait — right side on desktop, left-aligned on top for mobile/tablet */}
+        <div className="order-1 lg:order-2 flex justify-start lg:justify-end lg:shrink-0 lg:w-[260px]">
+          <div className="w-full max-w-[240px] sm:max-w-[260px] lg:max-w-none">
             <DotPortrait />
           </div>
         </div>

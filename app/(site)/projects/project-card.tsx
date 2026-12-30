@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import Image from "next/image";
 import { FaGithub } from "react-icons/fa6";
 import type { ProjectRow } from "@/lib/types/portfolio";
 import { parseDescriptionLines } from "@/lib/data/portfolio";
@@ -32,6 +31,7 @@ function ChevronIcon({ expanded }: { expanded: boolean }) {
 
 export function ProjectCard({ project }: ProjectCardProps) {
   const [expanded, setExpanded] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
   const panelId = useId();
   const labelId = useId();
   const tech = project.tech_stack;
@@ -43,15 +43,17 @@ export function ProjectCard({ project }: ProjectCardProps) {
 
   return (
     <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950">
-      {imageUrl && (
+      {imageUrl && !imgFailed && (
         <div className="p-5 pb-0">
-          <div className="relative h-48 w-full overflow-hidden rounded-xl border border-neutral-100 dark:border-neutral-800">
-            <Image
+          <div className="relative h-48 w-full overflow-hidden rounded-xl border border-neutral-100 bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               src={imageUrl}
               alt={project.title}
-              fill
-              className="object-cover transition-transform duration-500 hover:scale-105"
-              sizes="(max-w-768px) 100vw, (max-w-1200px) 50vw, 33vw"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() => setImgFailed(true)}
+              className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
             />
           </div>
         </div>
