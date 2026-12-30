@@ -41,10 +41,10 @@ export default function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="mt-6 border-t border-neutral-200 py-5 dark:border-neutral-800 w-full">
+    <footer className="mt-6 border-t border-neutral-200 pt-4 pb-2 dark:border-neutral-800 w-full lg:pb-4">
       <div className="w-full">
-        <div className="mb-6">
-          <h3 className="mb-4 text-sm font-medium text-neutral-700 dark:text-neutral-300">
+        <div className="mb-4">
+          <h3 className="mb-3 text-sm font-medium text-neutral-700 dark:text-neutral-300">
             Connect with me
           </h3>
           <SocialLinks />

@@ -1,8 +1,6 @@
-import { ExternalLink } from "lucide-react";
 import { DataError } from "../../components/data-error";
 import { SupabaseMissing } from "../../components/supabase-missing";
 import { fetchSkillsByCategory } from "@/lib/data/portfolio";
-import { sanitizeUrl } from "@/lib/resume/links";
 import { SkillIcon } from "@/lib/skills/icons";
 import { createPublicSupabaseClient } from "@/lib/supabase/server";
 
@@ -59,7 +57,7 @@ export default async function SkillsPage() {
             <div className="flex items-start gap-3">
               {category.icon ? (
                 <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-neutral-200 bg-neutral-100 text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100">
-                  <SkillIcon icon={category.icon} className="h-4 w-4" />
+                  <SkillIcon icon={category.icon} className="h-5 w-5" />
                 </div>
               ) : null}
               <div className="min-w-0 flex-1">
@@ -74,53 +72,15 @@ export default async function SkillsPage() {
               </div>
             </div>
 
-            <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {category.skills.map((skill) => {
-                const safeHref = sanitizeUrl(skill.url);
-                const inner = (
-                  <div className="flex items-start justify-between gap-2 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3 py-2.5 transition-colors hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900/60 dark:hover:border-neutral-700">
-                    <div className="flex min-w-0 items-start gap-2.5">
-                      {skill.icon ? (
-                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-neutral-700 dark:text-neutral-200">
-                          <SkillIcon icon={skill.icon} className="h-4 w-4" />
-                        </span>
-                      ) : null}
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                          {skill.name}
-                        </p>
-                        {skill.proficiency ? (
-                          <p className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                            {skill.proficiency}
-                          </p>
-                        ) : null}
-                        {skill.description ? (
-                          <p className="mt-0.5 text-xs leading-snug text-neutral-600 dark:text-neutral-400">
-                            {skill.description}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                    {safeHref ? (
-                      <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-400" />
-                    ) : null}
-                  </div>
-                );
-
-                return safeHref ? (
-                  <a
-                    key={skill.id}
-                    href={safeHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block"
-                  >
-                    {inner}
-                  </a>
-                ) : (
-                  <div key={skill.id}>{inner}</div>
-                );
-              })}
+            <div className="mt-4 flex flex-wrap gap-2">
+              {category.skills.map((skill) => (
+                <span
+                  key={skill.id}
+                  className="inline-flex items-center rounded-full border border-neutral-300 bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+                >
+                  {skill.name}
+                </span>
+              ))}
             </div>
           </article>
         ))}

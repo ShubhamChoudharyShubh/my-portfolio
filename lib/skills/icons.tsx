@@ -93,6 +93,28 @@ function isSafeImageUrl(value: string): boolean {
   }
 }
 
+/**
+ * Extracts a safe SVG data URL from raw <svg>...</svg> markup pasted from any icon website
+ * by stripping scripts, event handlers, foreignObject, and javascript: URIs.
+ * Rendering via <img src="data:image/svg+xml;..."> keeps execution strictly sandboxed.
+ */
+function sanitizeSvgToDataUrl(rawSvg: string): string | null {
+  const trimmed = rawSvg.trim();
+  if (!/^<svg[\s>]/i.test(trimmed)) return null;
+
+  let cleaned = trimmed
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/(href|xlink:href)\s*=\s*["']\s*javascript:[^"']*["']/gi, "");
+
+  if (!/xmlns=/i.test(cleaned)) {
+    cleaned = cleaned.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+
+  return `data:image/svg+xml;utf8,${encodeURIComponent(cleaned)}`;
+}
+
 export function SkillIcon({
   icon,
   className = "h-4 w-4",
@@ -109,12 +131,22 @@ export function SkillIcon({
     return <LucideIcon className={className} />;
   }
 
-  if (isSafeImageUrl(trimmed)) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={trimmed} alt="" className={`${className} object-contain`} />;
+  // Raw pasted SVG icon code from any website (rendered safely inside sandboxed <img>)
+  if (/^<svg[\s>]/i.test(trimmed)) {
+    const dataUrl = sanitizeSvgToDataUrl(trimmed);
+    if (dataUrl) {
+      // eslint-disable-next-line @next/next/no-img-element
+      return <img src={dataUrl} alt="" className={`${className} object-contain`} />;
+    }
   }
 
-  // Fallback for emoji or short text glyphs
+  // Image URL (Supabase, Hostinger, WordPress, CDN, or relative /path)
+  if (isSafeImageUrl(trimmed)) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={trimmed} alt="" referrerPolicy="no-referrer" className={`${className} object-contain`} />;
+  }
+
+  // Fallback for emoji or short text glyph
   return (
     <span className="inline-flex items-center justify-center leading-none" aria-hidden>
       {trimmed.slice(0, 4)}

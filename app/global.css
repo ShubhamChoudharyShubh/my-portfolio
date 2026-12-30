@@ -203,3 +203,22 @@ table {
   }
 }
 
+/* Dark mode: show images and logo in black & white; Light mode: actual colors */
+.site-logo {
+  transition: filter 0.2s ease;
+}
+
+.dark .site-logo {
+  filter: grayscale(100%) brightness(0) invert(1);
+}
+
+.dark .site-content img:not(.no-grayscale):not(.resume-print-sheet img) {
+  filter: grayscale(100%);
+  transition: filter 0.2s ease;
+}
+
+.site-content img:not(.no-grayscale) {
+  transition: filter 0.2s ease;
+}
+
+

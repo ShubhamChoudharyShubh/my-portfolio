@@ -1305,8 +1305,6 @@ export function AdminDashboard() {
                   <ResumeAdmin
                     supabase={supabase}
                     resumes={resumes}
-                    profile={profiles[0] ?? null}
-                    aboutRows={aboutRows}
                     skillCategories={skillCategories}
                     projects={projects}
                     experience={experience}

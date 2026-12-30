@@ -8,11 +8,13 @@ export default function SiteLayout({
   children: React.ReactNode;
 }) {
   return (
-    <main className="flex-auto min-w-0 mb-6 pb-20 lg:pb-0 mt-2 px-6 sm:px-8 md:px-10 lg:mb-10 lg:mt-8 flex w-full flex-col max-w-5xl mx-auto overflow-hidden">
+    <div className="flex min-h-screen w-full flex-col lg:flex-row">
       <AnalyticsTracker />
       <Navbar />
-      {children}
-      <Footer />
-    </main>
+      <main className="site-content flex flex-1 min-w-0 flex-col px-5 pt-5 pb-16 sm:px-8 md:px-10 lg:px-12 lg:py-10 max-w-5xl w-full mx-auto">
+        <div className="flex-1">{children}</div>
+        <Footer />
+      </main>
+    </div>
   );
 }

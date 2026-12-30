@@ -53,55 +53,6 @@ export type ResumeExportPayload = {
     summary_visible: boolean;
   };
   sections: ResumeJSONSection[];
-  portfolio_snapshot?: {
-    profile: Pick<ProfileRow, "name" | "title" | "bio" | "image_url"> | null;
-    about: string[];
-    skills: {
-      category: string;
-      description?: string | null;
-      is_visible: boolean;
-      skills: {
-        name: string;
-        proficiency?: string | null;
-        description?: string | null;
-        url?: string | null;
-        is_visible: boolean;
-      }[];
-    }[];
-    projects: {
-      id: string;
-      title: string;
-      subheading?: string | null;
-      description: string;
-      tech_stack: string[];
-      category: string;
-      live_url?: string | null;
-      github_url?: string | null;
-      project_year?: string | null;
-      is_visible: boolean;
-    }[];
-    experience: {
-      id: string;
-      role: string;
-      company: string;
-      description: string;
-      start_year: string;
-      end_year: string;
-      tech_stack: string[];
-      is_visible: boolean;
-    }[];
-    education: {
-      id: string;
-      title: string;
-      institute: string;
-      field?: string | null;
-      score?: string | null;
-      start_year: string;
-      end_year: string;
-      tech_stack: string[];
-      is_visible: boolean;
-    }[];
-  };
 };
 
 export function uid(prefix = "id"): string {
@@ -111,64 +62,36 @@ export function uid(prefix = "id"): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-export function buildPortfolioExportJSON(params: {
-  profile: ProfileRow | null;
-  aboutRows: AboutRow[];
-  skillCategories: SkillCategoryWithSkills[];
-  projects: ProjectRow[];
-  experience: ExperienceRow[];
-  education: EducationRow[];
-  currentResume?: ResumeFull | null;
-  defaultEmail?: string;
-}): ResumeExportPayload {
-  const {
-    profile,
-    aboutRows,
-    skillCategories,
-    projects,
-    experience,
-    education,
-    currentResume,
-    defaultEmail = "",
-  } = params;
-
-  const baseResume: ResumeFull = currentResume
-    ? currentResume
-    : buildResumeDraftFromPortfolio({
-        name: "Tailored Resume",
-        targetRole: profile?.title ?? "",
-        profile,
-        aboutRows,
-        skillCategories,
-        projects,
-        experience,
-        education,
-        defaultEmail,
-      });
-
+/**
+ * Exports ONLY the currently open resume into clean, compact JSON
+ * ready to copy, modify (add/edit/remove/reorder), and re-import.
+ */
+export function buildCurrentResumeExportJSON(
+  resume: ResumeFull,
+): ResumeExportPayload {
   return {
     schema_version: "1.0",
     _instructions:
-      "You can tailor this resume JSON for a target job description. Edit resume_meta and sections[]. Set is_visible to true/false to show or hide sections, links, or individual items. Use markdown links like [Label](https://example.com) and **bold** inside text/bullets. Keep section_type as one of: summary, skills, projects, experience, achievements, education, custom. Re-import the modified JSON in Admin -> Resumes -> Import JSON.",
+      "Edit, add, remove, or reorder fields inside resume_meta and sections[]. Set is_visible to true/false to show or hide items or sections. Use [Label](https://example.com) for clickable links and **bold** for emphasis. Valid section_type values: summary, skills, projects, experience, achievements, education, custom. Re-import via Admin -> Resumes -> Import JSON.",
     exported_at: new Date().toISOString(),
     resume_meta: {
-      name: baseResume.name,
-      target_role: baseResume.target_role ?? "",
-      full_name: baseResume.full_name,
-      title: baseResume.title ?? "",
-      subtitle: baseResume.subtitle ?? "",
-      email: baseResume.email ?? "",
-      phone: baseResume.phone ?? "",
-      location: baseResume.location ?? "",
-      links: baseResume.links.map((l) => ({
+      name: resume.name,
+      target_role: resume.target_role ?? "",
+      full_name: resume.full_name,
+      title: resume.title ?? "",
+      subtitle: resume.subtitle ?? "",
+      email: resume.email ?? "",
+      phone: resume.phone ?? "",
+      location: resume.location ?? "",
+      links: resume.links.map((l) => ({
         label: l.label,
         url: l.url,
         is_visible: l.is_visible,
       })),
-      summary: baseResume.summary ?? "",
-      summary_visible: baseResume.summary_visible,
+      summary: resume.summary ?? "",
+      summary_visible: resume.summary_visible,
     },
-    sections: baseResume.sections.map((s) => ({
+    sections: resume.sections.map((s) => ({
       section_type: s.section_type,
       title: s.title,
       is_visible: s.is_visible,
@@ -191,62 +114,6 @@ export function buildPortfolioExportJSON(params: {
         is_visible: item.is_visible,
       })),
     })),
-    portfolio_snapshot: {
-      profile: profile
-        ? {
-            name: profile.name,
-            title: profile.title,
-            bio: profile.bio,
-            image_url: profile.image_url,
-          }
-        : null,
-      about: aboutRows.map((a) => stripHtmlToMarkdownLinks(a.description)),
-      skills: skillCategories.map((c) => ({
-        category: c.name,
-        description: c.description,
-        is_visible: c.is_visible,
-        skills: c.skills.map((sk) => ({
-          name: sk.name,
-          proficiency: sk.proficiency,
-          description: sk.description,
-          url: sk.url,
-          is_visible: sk.is_visible,
-        })),
-      })),
-      projects: projects.map((p) => ({
-        id: p.id,
-        title: p.title,
-        subheading: p.subheading,
-        description: stripHtmlToMarkdownLinks(p.description),
-        tech_stack: p.tech_stack,
-        category: p.category,
-        live_url: p.live_url,
-        github_url: p.github_url,
-        project_year: p.project_year,
-        is_visible: p.is_visible,
-      })),
-      experience: experience.map((e) => ({
-        id: e.id,
-        role: e.role,
-        company: e.company,
-        description: stripHtmlToMarkdownLinks(e.description),
-        start_year: e.start_year,
-        end_year: e.end_year,
-        tech_stack: e.tech_stack,
-        is_visible: e.is_visible,
-      })),
-      education: education.map((ed) => ({
-        id: ed.id,
-        title: ed.title,
-        institute: ed.institute,
-        field: ed.field,
-        score: ed.score,
-        start_year: ed.start_year,
-        end_year: ed.end_year,
-        tech_stack: ed.tech_stack,
-        is_visible: ed.is_visible,
-      })),
-    },
   };
 }
 
@@ -626,189 +493,6 @@ export function parseImportedResumeJSON(
         items,
       });
     });
-  } else if (root.portfolio_snapshot && typeof root.portfolio_snapshot === "object") {
-    // Fallback: build resume from portfolio_snapshot if sections were removed
-    const snap = root.portfolio_snapshot as Record<string, unknown>;
-    let order = 0;
-
-    sections.push({
-      id: uid("sec"),
-      resume_id: resumeId,
-      section_type: "summary",
-      title: "SUMMARY",
-      sort_order: order++,
-      is_visible: true,
-      created_at: now,
-      items: [],
-    });
-
-    if (Array.isArray(snap.skills)) {
-      const secId = uid("sec");
-      sections.push({
-        id: secId,
-        resume_id: resumeId,
-        section_type: "skills",
-        title: "SKILLS",
-        sort_order: order++,
-        is_visible: true,
-        created_at: now,
-        items: snap.skills
-          .filter((c): c is Record<string, unknown> => !!c && typeof c === "object")
-          .map((c, idx) => ({
-            id: uid("item"),
-            resume_id: resumeId,
-            section_id: secId,
-            source_type: "skill_category",
-            source_id: null,
-            title: asString(c.category ?? c.name),
-            subtitle: null,
-            meta_left: null,
-            date_label: null,
-            location: null,
-            url: null,
-            url_label: null,
-            secondary_url: null,
-            secondary_url_label: null,
-            body: null,
-            bullets: [],
-            tags: Array.isArray(c.skills)
-              ? c.skills.map((sk) =>
-                  typeof sk === "string"
-                    ? sk
-                    : asString((sk as Record<string, unknown>)?.name),
-                ).filter(Boolean)
-              : [],
-            sort_order: idx,
-            is_visible: c.is_visible !== false,
-            created_at: now,
-          })),
-      });
-    }
-
-    if (Array.isArray(snap.projects)) {
-      const secId = uid("sec");
-      sections.push({
-        id: secId,
-        resume_id: resumeId,
-        section_type: "projects",
-        title: "PROJECTS",
-        sort_order: order++,
-        is_visible: true,
-        created_at: now,
-        items: snap.projects
-          .filter((p): p is Record<string, unknown> => !!p && typeof p === "object")
-          .map((p, idx) => ({
-            id: uid("item"),
-            resume_id: resumeId,
-            section_id: secId,
-            source_type: "project",
-            source_id: null,
-            title: asString(p.title),
-            subtitle: asNullableString(p.subheading),
-            meta_left: null,
-            date_label: asNullableString(p.project_year),
-            location: null,
-            url: asNullableString(p.live_url ?? p.github_url),
-            url_label: p.live_url ? "Live" : p.github_url ? "Github" : null,
-            secondary_url: p.live_url && p.github_url ? asNullableString(p.github_url) : null,
-            secondary_url_label: p.live_url && p.github_url ? "Github" : null,
-            body: null,
-            bullets: asString(p.description)
-              .split(/\r?\n/)
-              .map((l) => l.replace(/^[-•*]\s*/, "").trim())
-              .filter(Boolean)
-              .map((text) => ({ id: uid("b"), text, sub_bullets: [] })),
-            tags: asStringArray(p.tech_stack),
-            sort_order: idx,
-            is_visible: p.is_visible !== false,
-            created_at: now,
-          })),
-      });
-    }
-
-    if (Array.isArray(snap.experience)) {
-      const secId = uid("sec");
-      sections.push({
-        id: secId,
-        resume_id: resumeId,
-        section_type: "experience",
-        title: "PROFESSIONAL EXPERIENCE",
-        sort_order: order++,
-        is_visible: true,
-        created_at: now,
-        items: snap.experience
-          .filter((e): e is Record<string, unknown> => !!e && typeof e === "object")
-          .map((e, idx) => ({
-            id: uid("item"),
-            resume_id: resumeId,
-            section_id: secId,
-            source_type: "experience",
-            source_id: null,
-            title: asString(e.role),
-            subtitle: asNullableString(e.company),
-            meta_left: null,
-            date_label: [asString(e.start_year), asString(e.end_year)]
-              .filter(Boolean)
-              .join(" – "),
-            location: null,
-            url: null,
-            url_label: null,
-            secondary_url: null,
-            secondary_url_label: null,
-            body: null,
-            bullets: asString(e.description)
-              .split(/\r?\n/)
-              .map((l) => l.replace(/^[-•*]\s*/, "").trim())
-              .filter(Boolean)
-              .map((text) => ({ id: uid("b"), text, sub_bullets: [] })),
-            tags: asStringArray(e.tech_stack),
-            sort_order: idx,
-            is_visible: e.is_visible !== false,
-            created_at: now,
-          })),
-      });
-    }
-
-    if (Array.isArray(snap.education)) {
-      const secId = uid("sec");
-      sections.push({
-        id: secId,
-        resume_id: resumeId,
-        section_type: "education",
-        title: "EDUCATION",
-        sort_order: order++,
-        is_visible: true,
-        created_at: now,
-        items: snap.education
-          .filter((ed): ed is Record<string, unknown> => !!ed && typeof ed === "object")
-          .map((ed, idx) => ({
-            id: uid("item"),
-            resume_id: resumeId,
-            section_id: secId,
-            source_type: "education",
-            source_id: null,
-            title: asString(ed.institute),
-            subtitle: [asString(ed.title), asString(ed.field)]
-              .filter(Boolean)
-              .join(" – "),
-            meta_left: asNullableString(ed.score),
-            date_label: [asString(ed.start_year), asString(ed.end_year)]
-              .filter(Boolean)
-              .join(" – "),
-            location: null,
-            url: null,
-            url_label: null,
-            secondary_url: null,
-            secondary_url_label: null,
-            body: null,
-            bullets: [],
-            tags: asStringArray(ed.tech_stack),
-            sort_order: idx,
-            is_visible: ed.is_visible !== false,
-            created_at: now,
-          })),
-      });
-    }
   }
 
   return {
