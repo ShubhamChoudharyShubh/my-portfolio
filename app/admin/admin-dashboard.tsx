@@ -17,7 +17,13 @@ import { TagInput } from "@/app/components/forms/tag-input";
 import { SupabaseMissing } from "@/app/components/supabase-missing";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/env";
-import { fetchResumesFull, fetchSkillsByCategory } from "@/lib/data/portfolio";
+import {
+  fetchEducation,
+  fetchExperience,
+  fetchProjects,
+  fetchResumesFull,
+  fetchSkillsByCategory,
+} from "@/lib/data/portfolio";
 import type {
   AboutRow,
   EducationRow,
@@ -29,6 +35,8 @@ import type {
 } from "@/lib/types/portfolio";
 import { ADMIN_PROJECT_CATEGORIES } from "@/lib/types/portfolio";
 import {
+  ArrowDown,
+  ArrowUp,
   Briefcase,
   ChevronRight,
   Code2,
@@ -215,18 +223,26 @@ export function AdminDashboard() {
     setBusy(true);
     setBanner(null);
 
-    const [p, a, e, x, pr] = await Promise.all([
+    const [p, a, eduRes, expRes, projRes] = await Promise.allSettled([
       supabase.from("profiles").select("*").order("created_at", { ascending: false }),
       supabase.from("about").select("*").order("created_at", { ascending: false }),
-      supabase.from("education").select("*").order("created_at", { ascending: false }),
-      supabase.from("experience").select("*").order("created_at", { ascending: false }),
-      supabase.from("projects").select("*").order("created_at", { ascending: false }),
+      fetchEducation(supabase, false),
+      fetchExperience(supabase, false),
+      fetchProjects(supabase, false),
     ]);
 
     const firstError =
-      p.error || a.error || e.error || x.error || pr.error || null;
+      (p.status === "fulfilled" ? p.value.error : p.reason) ||
+      (a.status === "fulfilled" ? a.value.error : a.reason) ||
+      (eduRes.status === "rejected" ? eduRes.reason : null) ||
+      (expRes.status === "rejected" ? expRes.reason : null) ||
+      (projRes.status === "rejected" ? projRes.reason : null) ||
+      null;
     if (firstError) {
-      setBanner({ kind: "error", text: firstError.message });
+      setBanner({
+        kind: "error",
+        text: firstError instanceof Error ? firstError.message : String(firstError.message ?? firstError),
+      });
     }
 
     const reloadResumesOnly = async (): Promise<ResumeFull[]> => {
@@ -251,35 +267,21 @@ export function AdminDashboard() {
       setResumes(rsRes.value);
     }
 
-    setProfiles((p.data ?? []) as ProfileRow[]);
-    setAboutRows((a.data ?? []) as AboutRow[]);
-    setEducation(
-      (e.data ?? []).map((row) => ({
-        ...row,
-        tech_stack: Array.isArray(row.tech_stack)
-          ? row.tech_stack.map(String)
-          : [],
-        is_visible: row.is_visible !== false,
-      })) as EducationRow[],
-    );
-    setExperience(
-      (x.data ?? []).map((row) => ({
-        ...row,
-        tech_stack: Array.isArray(row.tech_stack)
-          ? row.tech_stack.map(String)
-          : [],
-        is_visible: row.is_visible !== false,
-      })) as ExperienceRow[],
-    );
-    setProjects(
-      (pr.data ?? []).map((row) => ({
-        ...row,
-        tech_stack: Array.isArray(row.tech_stack)
-          ? row.tech_stack.map(String)
-          : [],
-        is_visible: row.is_visible !== false,
-      })) as ProjectRow[],
-    );
+    if (p.status === "fulfilled") {
+      setProfiles((p.value.data ?? []) as ProfileRow[]);
+    }
+    if (a.status === "fulfilled") {
+      setAboutRows((a.value.data ?? []) as AboutRow[]);
+    }
+    if (eduRes.status === "fulfilled") {
+      setEducation(eduRes.value);
+    }
+    if (expRes.status === "fulfilled") {
+      setExperience(expRes.value);
+    }
+    if (projRes.status === "fulfilled") {
+      setProjects(projRes.value);
+    }
 
     setBusy(false);
     setInitializing(false);
@@ -323,6 +325,41 @@ export function AdminDashboard() {
       .eq("id", id);
     if (error) {
       setBanner({ kind: "error", text: error.message });
+    } else {
+      await reload();
+      await triggerRevalidate();
+    }
+    setBusy(false);
+  };
+
+  const movePortfolioItem = async (
+    table: "education" | "experience" | "projects",
+    list: Array<{ id: string }>,
+    index: number,
+    direction: -1 | 1,
+  ) => {
+    if (!supabase) return;
+    const target = index + direction;
+    if (target < 0 || target >= list.length) return;
+
+    const reordered = [...list];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(target, 0, moved);
+
+    setBusy(true);
+    setBanner(null);
+    const updates = await Promise.all(
+      reordered.map((item, idx) =>
+        supabase.from(table).update({ sort_order: idx }).eq("id", item.id),
+      ),
+    );
+    const failed = updates.find((r) => r.error);
+    if (failed?.error) {
+      const msg = failed.error.message;
+      const hint = msg.toLowerCase().includes("sort_order")
+        ? " (Run supabase/migrations/20261230020000_sort_order_portfolio.sql in Supabase SQL Editor first.)"
+        : "";
+      setBanner({ kind: "error", text: `${msg}${hint}` });
     } else {
       await reload();
       await triggerRevalidate();
@@ -574,7 +611,7 @@ export function AdminDashboard() {
       <div className="order-2 lg:order-1 space-y-4">
         <Section title="Education List">
           <div className="space-y-3">
-            {education.map((row) => (
+            {education.map((row, idx) => (
               <div
                 key={row.id}
                 className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
@@ -611,7 +648,27 @@ export function AdminDashboard() {
                     </div>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={busy || idx === 0}
+                      onClick={() => void movePortfolioItem("education", education, idx, -1)}
+                      title="Move Up"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100 disabled:opacity-35 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || idx === education.length - 1}
+                      onClick={() => void movePortfolioItem("education", education, idx, 1)}
+                      title="Move Down"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100 disabled:opacity-35 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                  </div>
                   <button
                     type="button"
                     disabled={busy}
@@ -773,7 +830,7 @@ export function AdminDashboard() {
       <div className="order-2 lg:order-1 space-y-4">
         <Section title="Experience History">
           <div className="space-y-3">
-            {experience.map((row) => (
+            {experience.map((row, idx) => (
               <div
                 key={row.id}
                 className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
@@ -806,7 +863,27 @@ export function AdminDashboard() {
                     </div>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={busy || idx === 0}
+                      onClick={() => void movePortfolioItem("experience", experience, idx, -1)}
+                      title="Move Up"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100 disabled:opacity-35 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || idx === experience.length - 1}
+                      onClick={() => void movePortfolioItem("experience", experience, idx, 1)}
+                      title="Move Down"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100 disabled:opacity-35 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                  </div>
                   <button
                     type="button"
                     disabled={busy}
@@ -959,7 +1036,7 @@ export function AdminDashboard() {
       <div className="order-2 lg:order-1 space-y-4">
         <Section title="Project Portfolio">
           <div className="space-y-3">
-            {projects.map((row) => (
+            {projects.map((row, idx) => (
               <div
                 key={row.id}
                 className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
@@ -988,7 +1065,27 @@ export function AdminDashboard() {
                     {row.tech_stack.length > 0 && ` · ${row.tech_stack.slice(0, 3).join(", ")}`}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={busy || idx === 0}
+                      onClick={() => void movePortfolioItem("projects", projects, idx, -1)}
+                      title="Move Up"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100 disabled:opacity-35 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || idx === projects.length - 1}
+                      onClick={() => void movePortfolioItem("projects", projects, idx, 1)}
+                      title="Move Down"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100 disabled:opacity-35 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                  </div>
                   <button
                     type="button"
                     disabled={busy}

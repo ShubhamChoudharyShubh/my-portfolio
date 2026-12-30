@@ -26,7 +26,7 @@ export function ResumePreview({ resume }: { resume: ResumeFull }) {
     const visibleItems = section.items.filter((i) => i.is_visible);
 
     const heading = (
-      <h2 className="border-b-[1.5px] border-black pb-[2px] text-[10.5pt] font-bold uppercase leading-tight tracking-[0.03em] text-black">
+      <h2 className="resume-heading-avoid-orphan border-b-[1.5px] border-black pb-[2px] text-[10.5pt] font-bold uppercase leading-tight tracking-[0.03em] text-black">
         {section.title}
       </h2>
     );
@@ -45,7 +45,7 @@ export function ResumePreview({ resume }: { resume: ResumeFull }) {
 
     if (section.section_type === "skills") {
       return (
-        <section key={section.id} className="mt-[10pt] resume-break-inside-avoid">
+        <section key={section.id} className="mt-[10pt]">
           {heading}
           <ul className="mt-[5pt] list-disc space-y-[2.5pt] pl-[16pt] text-[10pt] leading-[1.35] text-black">
             {visibleItems.map((item) => {
@@ -54,7 +54,7 @@ export function ResumePreview({ resume }: { resume: ResumeFull }) {
                   ? item.tags.join(", ")
                   : item.body || item.subtitle || "";
               return (
-                <li key={item.id}>
+                <li key={item.id} className="resume-break-inside-avoid">
                   <span className="font-bold">{item.title}</span>
                   {skillText ? (
                     <>
@@ -72,13 +72,13 @@ export function ResumePreview({ resume }: { resume: ResumeFull }) {
 
     if (section.section_type === "education") {
       return (
-        <section key={section.id} className="mt-[10pt] resume-break-inside-avoid">
+        <section key={section.id} className="mt-[10pt]">
           {heading}
           <div className="mt-[5pt] space-y-[5pt]">
             {visibleItems.map((item) => {
               const primaryHref = sanitizeUrl(item.url);
               return (
-                <div key={item.id} className="text-[10pt] leading-[1.36] text-black">
+                <div key={item.id} className="resume-break-inside-avoid text-[10pt] leading-[1.36] text-black">
                   <div className="flex items-baseline justify-between gap-4">
                     <span className="font-bold">
                       {item.title}
@@ -134,13 +134,13 @@ export function ResumePreview({ resume }: { resume: ResumeFull }) {
 
     if (section.section_type === "achievements") {
       return (
-        <section key={section.id} className="mt-[10pt] resume-break-inside-avoid">
+        <section key={section.id} className="mt-[10pt]">
           {heading}
           <ul className="mt-[5pt] list-disc space-y-[2.5pt] pl-[16pt] text-[10pt] leading-[1.35] text-black">
             {visibleItems.map((item) => {
               const primaryHref = sanitizeUrl(item.url);
               return (
-                <li key={item.id}>
+                <li key={item.id} className="resume-break-inside-avoid">
                   {item.title ? (
                     <span className="font-semibold">
                       {renderFormattedText(item.title, LINK_CLASS)}
@@ -302,7 +302,8 @@ export function ResumePreview({ resume }: { resume: ResumeFull }) {
 
   return (
     <div
-      className="resume-print-sheet mx-auto w-full max-w-[210mm] rounded-sm border border-neutral-300 bg-white px-[14mm] py-[11mm] text-black shadow-lg"
+      data-resume-sheet="true"
+      className="resume-print-sheet mx-auto w-full max-w-[210mm] rounded-sm border border-neutral-300 bg-white px-[14mm] py-[11mm] text-black shadow-lg print:m-0 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none"
       style={{
         fontFamily:
           "Calibri, 'Segoe UI', 'Liberation Sans', Arial, Helvetica, sans-serif",

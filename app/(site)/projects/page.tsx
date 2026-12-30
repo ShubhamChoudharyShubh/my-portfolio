@@ -1,24 +1,51 @@
 import { DataError } from "../../components/data-error";
 import { SupabaseMissing } from "../../components/supabase-missing";
-import { fetchProjects } from "@/lib/data/portfolio";
+import { fetchProjectsPaginated } from "@/lib/data/portfolio";
 import { createPublicSupabaseClient } from "@/lib/supabase/server";
 import { ProjectsClient } from "./projects-client";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
-export default async function ProjectsPage() {
+const PROJECTS_PER_PAGE = 6;
+
+type ProjectsPageProps = {
+  searchParams: Promise<{ page?: string; category?: string }>;
+};
+
+export default async function ProjectsPage({ searchParams }: ProjectsPageProps) {
   const supabase = createPublicSupabaseClient();
   if (!supabase) {
     return <SupabaseMissing />;
   }
 
-  let projects;
+  const params = await searchParams;
+  const parsedPage = Number.parseInt(params.page ?? "1", 10);
+  const currentPage = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const currentCategory = params.category?.trim() || "All";
+
+  let result;
   try {
-    projects = await fetchProjects(supabase);
+    result = await fetchProjectsPaginated(supabase, {
+      page: currentPage,
+      pageSize: PROJECTS_PER_PAGE,
+      category: currentCategory,
+      onlyVisible: true,
+    });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Unknown error";
     return <DataError message={message} />;
   }
 
-  return <ProjectsClient projects={projects} />;
+  return (
+    <ProjectsClient
+      projects={result.projects}
+      categories={result.categories}
+      selectedCategory={currentCategory}
+      currentPage={result.page}
+      totalPages={result.totalPages}
+      totalCount={result.totalCount}
+      pageSize={result.pageSize}
+    />
+  );
 }

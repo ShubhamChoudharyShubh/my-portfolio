@@ -44,25 +44,58 @@ export async function fetchAbout(
   return data as AboutRow | null;
 }
 
-export async function fetchEducation(
+function isMissingSortOrderError(error: { message?: string; code?: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === "42703" ||
+    Boolean(error.message?.toLowerCase().includes("sort_order"))
+  );
+}
+
+async function fetchOrderedPortfolioTable(
   supabase: SupabaseClient,
-  onlyVisible = true,
-): Promise<EducationRow[]> {
+  table: "education" | "experience" | "projects",
+  onlyVisible: boolean,
+) {
   let query = supabase
-    .from("education")
+    .from(table)
     .select("*")
+    .order("sort_order", { ascending: true })
     .order("created_at", { ascending: false });
 
   if (onlyVisible) {
     query = query.eq("is_visible", true);
   }
 
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data ?? []).map((row) => ({
+  const res = await query;
+  if (!res.error) return res.data ?? [];
+
+  if (isMissingSortOrderError(res.error)) {
+    let fallbackQuery = supabase
+      .from(table)
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (onlyVisible) {
+      fallbackQuery = fallbackQuery.eq("is_visible", true);
+    }
+    const fallback = await fallbackQuery;
+    if (fallback.error) throw fallback.error;
+    return fallback.data ?? [];
+  }
+
+  throw res.error;
+}
+
+export async function fetchEducation(
+  supabase: SupabaseClient,
+  onlyVisible = true,
+): Promise<EducationRow[]> {
+  const data = await fetchOrderedPortfolioTable(supabase, "education", onlyVisible);
+  return data.map((row) => ({
     ...row,
     tech_stack: normalizeStringArray(row.tech_stack),
     is_visible: row.is_visible !== false,
+    sort_order: typeof row.sort_order === "number" ? row.sort_order : 0,
   })) as EducationRow[];
 }
 
@@ -70,21 +103,12 @@ export async function fetchExperience(
   supabase: SupabaseClient,
   onlyVisible = true,
 ): Promise<ExperienceRow[]> {
-  let query = supabase
-    .from("experience")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  if (onlyVisible) {
-    query = query.eq("is_visible", true);
-  }
-
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data ?? []).map((row) => ({
+  const data = await fetchOrderedPortfolioTable(supabase, "experience", onlyVisible);
+  return data.map((row) => ({
     ...row,
     tech_stack: normalizeStringArray(row.tech_stack),
     is_visible: row.is_visible !== false,
+    sort_order: typeof row.sort_order === "number" ? row.sort_order : 0,
   })) as ExperienceRow[];
 }
 
@@ -92,22 +116,110 @@ export async function fetchProjects(
   supabase: SupabaseClient,
   onlyVisible = true,
 ): Promise<ProjectRow[]> {
-  let query = supabase
-    .from("projects")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  if (onlyVisible) {
-    query = query.eq("is_visible", true);
-  }
-
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data ?? []).map((row) => ({
+  const data = await fetchOrderedPortfolioTable(supabase, "projects", onlyVisible);
+  return data.map((row) => ({
     ...row,
     tech_stack: normalizeStringArray(row.tech_stack),
     is_visible: row.is_visible !== false,
+    sort_order: typeof row.sort_order === "number" ? row.sort_order : 0,
   })) as ProjectRow[];
+}
+
+export async function fetchProjectsPaginated(
+  supabase: SupabaseClient,
+  options: {
+    page?: number;
+    pageSize?: number;
+    category?: string;
+    onlyVisible?: boolean;
+  } = {},
+): Promise<{
+  projects: ProjectRow[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  categories: string[];
+}> {
+  const pageSize = Math.max(1, options.pageSize ?? 6);
+  const onlyVisible = options.onlyVisible ?? true;
+  const requestedPage = Math.max(1, Math.floor(options.page ?? 1));
+  const category =
+    options.category && options.category !== "All" ? options.category : "All";
+
+  // Fetch only category strings to populate filter tabs without loading full rows
+  let catQuery = supabase.from("projects").select("category");
+  if (onlyVisible) {
+    catQuery = catQuery.eq("is_visible", true);
+  }
+  const catRes = await catQuery;
+  if (catRes.error) throw catRes.error;
+  const uniqueCategories = Array.from(
+    new Set(
+      (catRes.data ?? [])
+        .map((row) => (row as { category?: string | null }).category)
+        .filter((c): c is string => Boolean(c)),
+    ),
+  ).sort((a, b) => a.localeCompare(b));
+  const categories = ["All", ...uniqueCategories];
+
+  const runPageQuery = async (targetPage: number, useSortOrder: boolean) => {
+    const from = (targetPage - 1) * pageSize;
+    const to = from + pageSize - 1;
+    let query = supabase
+      .from("projects")
+      .select("*", { count: "exact" });
+
+    if (onlyVisible) {
+      query = query.eq("is_visible", true);
+    }
+    if (category !== "All") {
+      query = query.eq("category", category);
+    }
+    if (useSortOrder) {
+      query = query
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: false });
+    } else {
+      query = query.order("created_at", { ascending: false });
+    }
+    return query.range(from, to);
+  };
+
+  let useSortOrder = true;
+  let res = await runPageQuery(requestedPage, useSortOrder);
+
+  if (res.error && isMissingSortOrderError(res.error)) {
+    useSortOrder = false;
+    res = await runPageQuery(requestedPage, useSortOrder);
+  }
+  if (res.error) throw res.error;
+
+  const totalCount = res.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  let activePage = requestedPage;
+
+  if (requestedPage > totalPages && totalCount > 0) {
+    activePage = totalPages;
+    res = await runPageQuery(activePage, useSortOrder);
+    if (res.error) throw res.error;
+  }
+
+  const projects = (res.data ?? []).map((row) => ({
+    ...row,
+    tech_stack: normalizeStringArray(row.tech_stack),
+    is_visible: row.is_visible !== false,
+    sort_order: typeof row.sort_order === "number" ? row.sort_order : 0,
+  })) as ProjectRow[];
+
+  return {
+    projects,
+    totalCount,
+    page: activePage,
+    pageSize,
+    totalPages,
+    categories,
+  };
 }
 
 export async function fetchSkillsByCategory(

@@ -18,7 +18,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   DangerButton,
   Field,
@@ -161,6 +161,7 @@ export function ResumeAdmin({
   } | null>(null);
   const [linkLabel, setLinkLabel] = useState("");
   const [linkUrl, setLinkUrl] = useState("https://");
+  const previewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (isNewDraft || dirty) return;
@@ -464,14 +465,175 @@ export function ResumeAdmin({
   };
 
   const handlePrintPdf = () => {
-    const prevTitle = document.title;
-    if (draft?.full_name || draft?.name) {
-      document.title = `${draft.full_name || "Resume"} - ${draft.target_role || draft.name}`;
+    const sheetEl = previewRef.current?.querySelector<HTMLElement>(
+      '[data-resume-sheet="true"]',
+    );
+    const pdfTitle =
+      draft?.full_name || draft?.name
+        ? `${draft.full_name || "Resume"} - ${draft.target_role || draft.name}`
+        : document.title;
+
+    if (!sheetEl) {
+      const prevTitle = document.title;
+      document.title = pdfTitle;
+      window.print();
+      setTimeout(() => {
+        document.title = prevTitle;
+      }, 500);
+      return;
     }
-    window.print();
-    setTimeout(() => {
-      document.title = prevTitle;
-    }, 500);
+
+    const headStyles = Array.from(
+      document.querySelectorAll('link[rel="stylesheet"], style'),
+    )
+      .map((el) => el.outerHTML)
+      .join("\n");
+
+    const safeTitle = pdfTitle
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+    document
+      .querySelectorAll('iframe[data-resume-print-frame="true"]')
+      .forEach((el) => el.remove());
+
+    const iframe = document.createElement("iframe");
+    iframe.setAttribute("data-resume-print-frame", "true");
+    iframe.setAttribute("aria-hidden", "true");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.style.visibility = "hidden";
+    document.body.appendChild(iframe);
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      setTimeout(() => {
+        iframe.remove();
+      }, 500);
+    };
+
+    const docHtml = `<!DOCTYPE html>
+<html lang="en" style="color-scheme: light;">
+  <head>
+    <meta charset="utf-8" />
+    <title>${safeTitle}</title>
+    ${headStyles}
+    <style>
+      @page {
+        size: A4;
+        margin: 11mm 14mm;
+      }
+      html, body {
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+        color: #000000 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        color-scheme: light !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .resume-print-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-height: 0 !important;
+        height: auto !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      .resume-print-sheet a {
+        color: #000000 !important;
+      }
+      .resume-break-inside-avoid {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      .resume-heading-avoid-orphan {
+        break-after: avoid !important;
+        page-break-after: avoid !important;
+      }
+    </style>
+  </head>
+  <body class="bg-white text-black antialiased">
+    ${sheetEl.outerHTML}
+  </body>
+</html>`;
+
+    const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!iframeDoc || !iframe.contentWindow) {
+      iframe.remove();
+      window.print();
+      return;
+    }
+
+    iframeDoc.open();
+    iframeDoc.write(docHtml);
+    iframeDoc.close();
+
+    const triggerPrint = () => {
+      try {
+        const win = iframe.contentWindow;
+        if (!win) {
+          cleanup();
+          return;
+        }
+        const prevDocTitle = document.title;
+        document.title = pdfTitle;
+        win.addEventListener("afterprint", () => {
+          document.title = prevDocTitle;
+          cleanup();
+        });
+        win.focus();
+        win.print();
+        setTimeout(() => {
+          document.title = prevDocTitle;
+          cleanup();
+        }, 60000);
+      } catch {
+        iframe.remove();
+        window.print();
+      }
+    };
+
+    const waitAndPrint = () => {
+      const fontsReady =
+        (iframeDoc as Document & { fonts?: { ready: Promise<unknown> } }).fonts
+          ?.ready ?? Promise.resolve();
+      Promise.race([
+        fontsReady,
+        new Promise((resolve) => setTimeout(resolve, 600)),
+      ]).then(() => {
+        setTimeout(triggerPrint, 120);
+      });
+    };
+
+    if (iframeDoc.readyState === "complete") {
+      waitAndPrint();
+    } else {
+      iframe.onload = waitAndPrint;
+    }
+
+    setBanner({
+      kind: "success",
+      text: "Opening PDF print preview — keep Margins on 'Default' and uncheck 'Headers and footers' for exact spacing.",
+    });
   };
 
   const importPortfolioItemIntoSection = (
@@ -775,7 +937,7 @@ export function ResumeAdmin({
         </div>
       ) : (
         <div
-          className={`grid grid-cols-1 items-start gap-5 ${
+          className={`grid grid-cols-1 items-start gap-5 print:block ${
             viewMode === "editor"
               ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)]"
               : ""
@@ -1905,8 +2067,11 @@ export function ResumeAdmin({
           </div>
 
           {/* Right: Live Preview Panel (independently scrollable on desktop, prints cleanly to PDF!) */}
-          <div className="print:static xl:sticky xl:top-0 xl:max-h-[calc(100vh-11rem)] xl:overflow-y-auto">
-            <div className="print:overflow-visible overflow-x-auto rounded-2xl border border-neutral-200 bg-neutral-200/70 p-3 dark:border-neutral-800 dark:bg-neutral-900 sm:p-4 print:border-0 print:bg-white print:p-0">
+          <div
+            ref={previewRef}
+            className="print:static print:max-h-none print:overflow-visible xl:sticky xl:top-0 xl:max-h-[calc(100vh-11rem)] xl:overflow-y-auto"
+          >
+            <div className="overflow-x-auto rounded-2xl border border-neutral-200 bg-neutral-200/70 p-3 dark:border-neutral-800 dark:bg-neutral-900 sm:p-4 print:overflow-visible print:rounded-none print:border-0 print:bg-white print:p-0">
               <ResumePreview resume={draft} />
             </div>
           </div>

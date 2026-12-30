@@ -23,6 +23,7 @@ export type EducationRow = {
   end_year: string;
   tech_stack: string[];
   is_visible: boolean;
+  sort_order?: number;
   created_at: string;
 };
 
@@ -35,6 +36,7 @@ export type ExperienceRow = {
   end_year: string;
   tech_stack: string[];
   is_visible: boolean;
+  sort_order?: number;
   created_at: string;
 };
 
@@ -51,6 +53,7 @@ export type ProjectRow = {
   created_at: string;
   subheading: string | null;
   is_visible: boolean;
+  sort_order?: number;
 };
 
 export type SkillCategoryRow = {

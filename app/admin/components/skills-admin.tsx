@@ -1,14 +1,21 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ArrowDown, ArrowUp, Eye, EyeOff } from "lucide-react";
-import { useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Ban,
+  Check,
+  ChevronDown,
+  Eye,
+  EyeOff,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import {
   DangerButton,
   Field,
   GhostButton,
   PrimaryButton,
-  Select,
   TextArea,
   TextInput,
 } from "@/app/components/forms/fields";
@@ -41,8 +48,34 @@ export function SkillsAdmin({
   const [description, setDescription] = useState("");
   const [skillsText, setSkillsText] = useState("");
   const [isVisible, setIsVisible] = useState(true);
+  const [iconMenuOpen, setIconMenuOpen] = useState(false);
+  const iconMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!iconMenuOpen) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (
+        iconMenuRef.current &&
+        !iconMenuRef.current.contains(ev.target as Node)
+      ) {
+        setIconMenuOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setIconMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [iconMenuOpen]);
 
   const previewIcon = iconCustom.trim() || iconPreset || null;
+  const selectedPresetOption =
+    SKILL_ICON_OPTIONS.find((o) => o.value === iconPreset) ??
+    SKILL_ICON_OPTIONS[0];
 
   const resetForm = () => {
     setEditId(null);
@@ -334,19 +367,76 @@ export function SkillsAdmin({
             </Field>
 
             <Field label="Preset Icon">
-              <Select
-                value={iconPreset}
-                onChange={(e) => {
-                  setIconPreset(e.target.value);
-                  if (e.target.value) setIconCustom("");
-                }}
-              >
-                {SKILL_ICON_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </Select>
+              <div ref={iconMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={iconMenuOpen}
+                  onClick={() => setIconMenuOpen((prev) => !prev)}
+                  className="flex h-[38px] w-full items-center justify-between gap-2 rounded-lg border border-neutral-300 bg-white px-3 text-left text-sm text-neutral-900 transition-colors hover:border-neutral-400 focus:border-neutral-900 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:hover:border-neutral-600 dark:focus:border-neutral-200"
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+                      {iconPreset ? (
+                        <SkillIcon icon={iconPreset} className="h-3.5 w-3.5" />
+                      ) : (
+                        <Ban className="h-3.5 w-3.5 text-neutral-400" />
+                      )}
+                    </span>
+                    <span className="truncate">{selectedPresetOption.label}</span>
+                  </span>
+                  <ChevronDown
+                    size={16}
+                    className={`shrink-0 text-neutral-500 transition-transform ${
+                      iconMenuOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {iconMenuOpen && (
+                  <div
+                    role="listbox"
+                    aria-label="Preset icons"
+                    className="absolute left-0 right-0 z-30 mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+                  >
+                    {SKILL_ICON_OPTIONS.map((opt) => {
+                      const isSelected = iconPreset === opt.value;
+                      return (
+                        <button
+                          key={opt.value || "__none__"}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => {
+                            setIconPreset(opt.value);
+                            if (opt.value) setIconCustom("");
+                            setIconMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${
+                            isSelected
+                              ? "bg-neutral-100 font-medium text-neutral-900 dark:bg-neutral-800 dark:text-neutral-50"
+                              : "text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800/60"
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-neutral-200 bg-white text-neutral-700 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200">
+                              {opt.value ? (
+                                <SkillIcon icon={opt.value} className="h-4 w-4" />
+                              ) : (
+                                <Ban className="h-3.5 w-3.5 text-neutral-400" />
+                              )}
+                            </span>
+                            <span className="truncate">{opt.label}</span>
+                          </span>
+                          {isSelected && (
+                            <Check size={14} className="shrink-0 text-neutral-900 dark:text-neutral-100" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </Field>
 
             <Field label="Or Custom Emoji / Image URL / SVG Icon Code">

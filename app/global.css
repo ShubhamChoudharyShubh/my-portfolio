@@ -164,19 +164,25 @@ table {
 
 @page {
   size: A4;
-  margin: 10mm 13mm;
+  margin: 11mm 14mm;
 }
 
 @media print {
   html,
-  body {
+  html.dark,
+  body,
+  .dark {
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #000000 !important;
     margin: 0 !important;
     padding: 0 !important;
-    width: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
     height: auto !important;
+    min-height: 0 !important;
     overflow: visible !important;
+    color-scheme: light !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -184,11 +190,13 @@ table {
   .resume-print-sheet {
     box-shadow: none !important;
     border: none !important;
+    border-radius: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
     min-height: 0 !important;
+    height: auto !important;
     background: #ffffff !important;
     color: #000000 !important;
   }
@@ -200,6 +208,11 @@ table {
   .resume-break-inside-avoid {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .resume-heading-avoid-orphan {
+    break-after: avoid;
+    page-break-after: avoid;
   }
 }
 
