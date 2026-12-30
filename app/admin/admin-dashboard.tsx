@@ -1016,7 +1016,7 @@ export function AdminDashboard() {
   );
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-white dark:bg-neutral-950 print:block print:h-auto print:overflow-visible print:bg-white">
+    <div className="flex h-screen w-full overflow-hidden bg-[#F9F5E9] print:block print:h-auto print:overflow-visible print:bg-white">
       {/* Mobile Sidebar Overlay */}
       {isSidebarOpen && (
         <div
@@ -1025,9 +1025,9 @@ export function AdminDashboard() {
         />
       )}
 
-      <aside className={`print:hidden fixed inset-y-0 left-0 z-50 transform bg-white transition-all duration-300 ease-in-out dark:bg-neutral-900 lg:static lg:translate-x-0 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"} ${isSidebarCollapsed ? "w-20" : "w-64"} border-r border-neutral-200 dark:border-neutral-800 flex flex-col`}>
-        <div className={`flex h-16 items-center border-b border-neutral-200 dark:border-neutral-800 ${isSidebarCollapsed ? "justify-center px-0" : "px-6"}`}>
-          {!isSidebarCollapsed && <span className="text-xl font-bold tracking-tight text-neutral-900 dark:text-neutral-50">Admin</span>}
+      <aside className={`print:hidden fixed inset-y-0 left-0 z-50 transform bg-[#F9F5E9] transition-all duration-300 ease-in-out lg:static lg:translate-x-0 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"} ${isSidebarCollapsed ? "w-20" : "w-64"} border-r border-[#E5DEC9] flex flex-col`}>
+        <div className={`flex h-16 items-center border-b border-[#E5DEC9] ${isSidebarCollapsed ? "justify-center px-0" : "px-6"}`}>
+          {!isSidebarCollapsed && <span className="text-xl font-bold tracking-tight text-neutral-900">Admin</span>}
           <button
             onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
             className={`hidden lg:flex p-2 text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800 transition-colors rounded-lg ${isSidebarCollapsed ? "mx-auto" : "ml-auto"}`}
@@ -1063,7 +1063,7 @@ export function AdminDashboard() {
           ))}
         </nav>
 
-        <div className="border-t border-neutral-200 p-4 dark:border-neutral-800">
+        <div className="border-t border-[#E5DEC9] p-4">
           <button
             onClick={() => void signOut()}
             title={isSidebarCollapsed ? "Sign out" : ""}
@@ -1078,15 +1078,15 @@ export function AdminDashboard() {
       {/* Main Content */}
       <div className="flex flex-1 flex-col overflow-hidden print:block print:overflow-visible">
         {/* Top Header */}
-        <header className="print:hidden flex h-16 shrink-0 items-center justify-between border-b border-neutral-200 bg-white/80 px-4 backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-950/80 md:px-8">
+        <header className="print:hidden flex h-16 shrink-0 items-center justify-between border-b border-[#E5DEC9] bg-[#F9F5E9]/90 px-4 backdrop-blur-md md:px-8">
           <div className="flex items-center gap-4">
             <button
               onClick={() => setIsSidebarOpen(true)}
-              className="rounded-lg border border-neutral-200 p-2 text-neutral-500 hover:bg-neutral-100 lg:hidden dark:border-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800"
+              className="rounded-lg border border-[#E5DEC9] p-2 text-neutral-600 hover:bg-[#EFEADF] lg:hidden"
             >
               <Menu size={20} />
             </button>
-            <h2 className="text-lg font-bold text-neutral-900 dark:text-neutral-50">
+            <h2 className="text-lg font-bold text-neutral-900">
               {navItems.find(i => i.id === activeSection)?.label}
             </h2>
           </div>
@@ -1094,14 +1094,14 @@ export function AdminDashboard() {
             <GhostButton onClick={() => void reload()} disabled={busy} className="hidden sm:inline-flex">
               Sync Data
             </GhostButton>
-            <Link href="/" target="_blank" className="flex items-center gap-2 rounded-lg bg-neutral-100 px-3 py-2 text-xs font-semibold hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700">
+            <Link href="/" target="_blank" className="flex items-center gap-2 rounded-lg border border-[#E5DEC9] bg-white px-3 py-2 text-xs font-semibold text-neutral-800 hover:bg-[#EFEADF]">
               Live Site <ExternalLink size={14} />
             </Link>
           </div>
         </header>
 
         {/* Scrollable Area */}
-        <main className="flex-1 overflow-y-auto bg-neutral-50 p-4 dark:bg-neutral-950 md:p-8 print:overflow-visible print:bg-white print:p-0">
+        <main className="flex-1 overflow-y-auto bg-[#F9F5E9] p-4 md:p-8 print:overflow-visible print:bg-white print:p-0">
           <div className="mx-auto w-full max-w-7xl print:max-w-none">
             {banner && (
               <div className={`print:hidden mb-6 flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${banner.kind === "error"

@@ -1,7 +1,6 @@
 import "./global.css";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import { ThemeProvider } from "./components/theme-switch";
 import { metaData } from "./config";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -48,14 +47,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={inter.className} suppressHydrationWarning>
+    <html lang="en" className={`${inter.className} bg-[#F9F5E9]`} suppressHydrationWarning>
       <head>
         <meta name="google-site-verification" content="hvA4F9u58bfFIbD1tyBx_vgBPzPcjpanCGo1VBQtZ1c" />
       </head>
-      <body className="antialiased font-sans">
-        <ThemeProvider>
-          {children}
-        </ThemeProvider>
+      <body className="bg-[#F9F5E9] text-neutral-900 antialiased font-sans">
+        {children}
       </body>
     </html>
   );

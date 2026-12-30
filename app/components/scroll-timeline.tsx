@@ -118,15 +118,15 @@ export function ScrollTimeline({ items }: ScrollTimelineProps) {
       {lineMetrics.height > 0 && (
         <div
           aria-hidden
-          className="pointer-events-none absolute right-[calc(0.4375rem-1px)] w-[2px] overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800 sm:right-[calc(1.125rem-1px)]"
+          className="pointer-events-none absolute right-[calc(0.4375rem-1px)] w-[2px] overflow-hidden rounded-full bg-[#DDD5C0] sm:right-[calc(1.125rem-1px)]"
           style={{
             top: `${lineMetrics.top}px`,
             height: `${lineMetrics.height}px`,
           }}
         >
-          {/* Smooth theme-aware progress fill */}
+          {/* Smooth scroll progress fill */}
           <div
-            className="h-full w-full origin-top rounded-full bg-neutral-900 transition-transform duration-150 ease-out dark:bg-white"
+            className="h-full w-full origin-top rounded-full bg-neutral-900 transition-transform duration-150 ease-out"
             style={{
               transform: `scaleY(${progress})`,
             }}
@@ -158,8 +158,8 @@ export function ScrollTimeline({ items }: ScrollTimelineProps) {
                     }}
                     className={`block h-2.5 w-2.5 rounded-full border-2 transition-all duration-300 ease-out ${
                       isActive
-                        ? "scale-110 border-neutral-900 bg-neutral-900 shadow-[0_0_0_3px_rgba(23,23,23,0.14)] dark:border-white dark:bg-white dark:shadow-[0_0_0_3px_rgba(255,255,255,0.2)]"
-                        : "scale-100 border-neutral-300 bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900"
+                        ? "scale-110 border-neutral-900 bg-neutral-900 shadow-[0_0_0_3px_rgba(23,23,23,0.14)]"
+                        : "scale-100 border-[#CFC6B0] bg-[#F9F5E9]"
                     }`}
                   />
                 </div>

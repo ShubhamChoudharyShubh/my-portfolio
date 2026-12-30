@@ -223,7 +223,7 @@ export function DotPortrait() {
     <div ref={wrapperRef} className="w-full aspect-square">
       <canvas
         ref={canvasRef}
-        className="touch-none cursor-crosshair rounded-2xl transition-[filter] duration-200 dark:grayscale"
+        className="touch-none cursor-crosshair rounded-2xl"
         style={{ display: "block" }}
       />
     </div>
