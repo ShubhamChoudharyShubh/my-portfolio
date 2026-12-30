@@ -90,12 +90,25 @@ export function JsonTransferControls({
       setImportText("");
       setImportError(null);
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : typeof err === "object" && err && "message" in err && typeof (err as { message: unknown }).message === "string"
-            ? (err as { message: string }).message
-            : "Failed to import JSON.";
+      let msg = "Failed to import JSON.";
+      if (err instanceof Error && err.message) {
+        msg = err.message;
+      } else if (typeof err === "object" && err !== null) {
+        const rec = err as {
+          message?: unknown;
+          details?: unknown;
+          hint?: unknown;
+          code?: unknown;
+        };
+        const m = typeof rec.message === "string" ? rec.message.trim() : "";
+        const h = typeof rec.hint === "string" ? rec.hint.trim() : "";
+        const d = typeof rec.details === "string" ? rec.details.trim() : "";
+        if (m) {
+          msg = m;
+          if (h) msg += ` (${h})`;
+          else if (d && d !== m) msg += ` (${d})`;
+        }
+      }
       setImportError(msg);
     } finally {
       setImporting(false);

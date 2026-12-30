@@ -276,41 +276,56 @@ export function SkillsAdmin({
                 setBanner(null);
                 try {
                   if (mode === "replace") {
-                    const { error: delSkillsErr } = await supabase
-                      .from("skills")
-                      .delete()
-                      .neq("id", "00000000-0000-0000-0000-000000000000");
-                    if (delSkillsErr) throw delSkillsErr;
-                    const { error: delCatsErr } = await supabase
-                      .from("skill_categories")
-                      .delete()
-                      .neq("id", "00000000-0000-0000-0000-000000000000");
-                    if (delCatsErr) throw delCatsErr;
-
-                    for (let i = 0; i < normalized.length; i++) {
-                      const cat = normalized[i];
-                      const { data: created, error: catErr } = await supabase
-                        .from("skill_categories")
-                        .insert({
-                          name: cat.name,
-                          description: cat.description,
-                          icon: cat.icon,
-                          is_visible: cat.is_visible,
-                          sort_order: i,
-                        })
-                        .select("id")
-                        .single();
-                      if (catErr) throw catErr;
-                      if (cat.skills.length > 0 && created?.id) {
-                        const { error: insErr } = await supabase.from("skills").insert(
-                          cat.skills.map((sName, sIdx) => ({
-                            category_id: created.id,
-                            name: sName,
-                            sort_order: sIdx,
-                          })),
-                        );
-                        if (insErr) throw insErr;
+                    const oldCategoryIds = categories.map((c) => c.id);
+                    const createdIds: string[] = [];
+                    try {
+                      for (let i = 0; i < normalized.length; i++) {
+                        const cat = normalized[i];
+                        const { data: created, error: catErr } = await supabase
+                          .from("skill_categories")
+                          .insert({
+                            name: cat.name,
+                            description: cat.description,
+                            icon: cat.icon,
+                            is_visible: cat.is_visible,
+                            sort_order: i,
+                          })
+                          .select("id")
+                          .single();
+                        if (catErr) throw catErr;
+                        if (created?.id) {
+                          createdIds.push(created.id);
+                          if (cat.skills.length > 0) {
+                            const { error: insErr } = await supabase.from("skills").insert(
+                              cat.skills.map((sName, sIdx) => ({
+                                category_id: created.id,
+                                name: sName,
+                                sort_order: sIdx,
+                              })),
+                            );
+                            if (insErr) throw insErr;
+                          }
+                        }
                       }
+                    } catch (insertErr) {
+                      if (createdIds.length > 0) {
+                        await supabase.from("skills").delete().in("category_id", createdIds);
+                        await supabase.from("skill_categories").delete().in("id", createdIds);
+                      }
+                      throw insertErr;
+                    }
+
+                    if (oldCategoryIds.length > 0) {
+                      const { error: delSkillsErr } = await supabase
+                        .from("skills")
+                        .delete()
+                        .in("category_id", oldCategoryIds);
+                      if (delSkillsErr) throw delSkillsErr;
+                      const { error: delCatsErr } = await supabase
+                        .from("skill_categories")
+                        .delete()
+                        .in("id", oldCategoryIds);
+                      if (delCatsErr) throw delCatsErr;
                     }
                   } else {
                     const existingIds = new Set(categories.map((c) => c.id));

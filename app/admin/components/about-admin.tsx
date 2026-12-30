@@ -454,7 +454,13 @@ export function AboutAdmin({
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
             {/* Current Image Preview */}
             <div className="flex shrink-0 flex-col items-start gap-2">
-              <div className="relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl border border-[#E5DEC9] bg-[#F9F5E9]">
+              <div
+                className={`relative flex h-24 w-24 items-center justify-center overflow-hidden ${
+                  previewUrl && !imagePreviewError
+                    ? "bg-transparent border-0"
+                    : "rounded-2xl border border-dashed border-[#DDD5C0] bg-[#F9F5E9]"
+                }`}
+              >
                 {previewUrl && !imagePreviewError ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -462,7 +468,7 @@ export function AboutAdmin({
                     alt={profileName || "Profile image"}
                     referrerPolicy="no-referrer"
                     onError={() => setImagePreviewError(true)}
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-contain"
                   />
                 ) : (
                   <div className="flex flex-col items-center gap-1 px-2 text-center text-neutral-400">
@@ -612,20 +618,36 @@ export function AboutAdmin({
                   setBanner(null);
                   try {
                     if (mode === "replace") {
-                      const { error: delErr } = await supabase
+                      const oldIds = aboutVersions.map((r) => r.id);
+                      const hasNewActive = cleanRows.some((r) => r.is_active);
+                      if (hasNewActive) {
+                        await supabase
+                          .from("about")
+                          .update({ is_active: false })
+                          .eq("is_active", true);
+                      }
+                      const { data: inserted, error: insErr } = await supabase
                         .from("about")
-                        .delete()
-                        .neq("id", "00000000-0000-0000-0000-000000000000");
-                      if (delErr) throw delErr;
-                      const { error: insErr } = await supabase.from("about").insert(
-                        cleanRows.map(({ label: l, title: t, description: d, is_active: a }) => ({
-                          label: l,
-                          title: t,
-                          description: d,
-                          is_active: a,
-                        })),
-                      );
+                        .insert(
+                          cleanRows.map(({ label: l, title: t, description: d, is_active: a }) => ({
+                            label: l,
+                            title: t,
+                            description: d,
+                            is_active: a,
+                          })),
+                        )
+                        .select("id");
                       if (insErr) throw insErr;
+                      if (!inserted || inserted.length === 0) {
+                        throw new Error("Could not insert About versions. Check admin RLS permissions.");
+                      }
+                      if (oldIds.length > 0) {
+                        const { error: delErr } = await supabase
+                          .from("about")
+                          .delete()
+                          .in("id", oldIds);
+                        if (delErr) throw delErr;
+                      }
                     } else {
                       const existingIds = new Set(aboutVersions.map((r) => r.id));
                       const hasNewActive = cleanRows.some((r) => r.is_active);

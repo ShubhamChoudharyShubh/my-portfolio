@@ -348,6 +348,76 @@ export function AdminDashboard() {
     setBusy(false);
   };
 
+  const isMissingSortOrderErr = (err: { message?: string; code?: string } | null) => {
+    if (!err) return false;
+    const msg = (err.message ?? "").toLowerCase();
+    return err.code === "42703" || err.code === "PGRST204" || msg.includes("sort_order");
+  };
+
+  const importPortfolioRows = async (
+    table: "education" | "experience" | "projects",
+    existingList: Array<{ id: string }>,
+    rows: Array<{ id: string | null; payload: Record<string, unknown> }>,
+    mode: JsonImportMode,
+  ) => {
+    if (!supabase) return;
+
+    const stripSortOrder = (obj: Record<string, unknown>) => {
+      const copy = { ...obj };
+      delete copy.sort_order;
+      return copy;
+    };
+
+    const insertManySafe = async (payloads: Record<string, unknown>[]) => {
+      let res = await supabase.from(table).insert(payloads).select("id");
+      if (res.error && isMissingSortOrderErr(res.error)) {
+        res = await supabase.from(table).insert(payloads.map(stripSortOrder)).select("id");
+      }
+      if (res.error) throw res.error;
+      if (!res.data || res.data.length === 0) {
+        throw new Error(`Could not insert into ${table}. Check admin RLS permissions.`);
+      }
+    };
+
+    const insertOneSafe = async (payload: Record<string, unknown>) => {
+      let res = await supabase.from(table).insert(payload).select("id");
+      if (res.error && isMissingSortOrderErr(res.error)) {
+        res = await supabase.from(table).insert(stripSortOrder(payload)).select("id");
+      }
+      if (res.error) throw res.error;
+    };
+
+    const updateOneSafe = async (id: string, payload: Record<string, unknown>) => {
+      let res = await supabase.from(table).update(payload).eq("id", id).select("id");
+      if (res.error && isMissingSortOrderErr(res.error)) {
+        res = await supabase.from(table).update(stripSortOrder(payload)).eq("id", id).select("id");
+      }
+      if (res.error) throw res.error;
+    };
+
+    if (mode === "replace") {
+      // Insert new rows FIRST so existing data is never lost if anything fails
+      const oldIds = existingList.map((r) => r.id);
+      if (rows.length > 0) {
+        await insertManySafe(rows.map((r) => r.payload));
+      }
+      if (oldIds.length > 0) {
+        const { error: delErr } = await supabase.from(table).delete().in("id", oldIds);
+        if (delErr) throw delErr;
+      }
+    } else {
+      const existingIds = new Set(existingList.map((r) => r.id));
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        if (r.id && existingIds.has(r.id)) {
+          await updateOneSafe(r.id, r.payload);
+        } else {
+          await insertOneSafe(r.payload);
+        }
+      }
+    }
+  };
+
   if (!configured || !supabase) {
     return <SupabaseMissing />;
   }
@@ -419,33 +489,12 @@ export function AdminDashboard() {
                 setBusy(true);
                 setBanner(null);
                 try {
-                  if (mode === "replace") {
-                    const { error: delErr } = await supabase
-                      .from("education")
-                      .delete()
-                      .neq("id", "00000000-0000-0000-0000-000000000000");
-                    if (delErr) throw delErr;
-                    if (normalized.length > 0) {
-                      const { error: insErr } = await supabase.from("education").insert(
-                        normalized.map((r, i) => ({
-                          title: r.title,
-                          institute: r.institute,
-                          field: r.field,
-                          score: r.score,
-                          start_year: r.start_year,
-                          end_year: r.end_year,
-                          tech_stack: r.tech_stack,
-                          is_visible: r.is_visible,
-                          sort_order: i,
-                        })),
-                      );
-                      if (insErr) throw insErr;
-                    }
-                  } else {
-                    const existingIds = new Set(education.map((r) => r.id));
-                    for (let i = 0; i < normalized.length; i++) {
-                      const r = normalized[i];
-                      const payload = {
+                  await importPortfolioRows(
+                    "education",
+                    education,
+                    normalized.map((r, i) => ({
+                      id: r.id,
+                      payload: {
                         title: r.title,
                         institute: r.institute,
                         field: r.field,
@@ -454,20 +503,11 @@ export function AdminDashboard() {
                         end_year: r.end_year,
                         tech_stack: r.tech_stack,
                         is_visible: r.is_visible,
-                        sort_order: r.sort_order,
-                      };
-                      if (r.id && existingIds.has(r.id)) {
-                        const { error } = await supabase
-                          .from("education")
-                          .update(payload)
-                          .eq("id", r.id);
-                        if (error) throw error;
-                      } else {
-                        const { error } = await supabase.from("education").insert(payload);
-                        if (error) throw error;
-                      }
-                    }
-                  }
+                        sort_order: mode === "replace" ? i : r.sort_order,
+                      },
+                    })),
+                    mode,
+                  );
                   setBanner({
                     kind: "success",
                     text: `Imported ${normalized.length} education entr${normalized.length === 1 ? "y" : "ies"}.`,
@@ -771,32 +811,12 @@ export function AdminDashboard() {
                 setBusy(true);
                 setBanner(null);
                 try {
-                  if (mode === "replace") {
-                    const { error: delErr } = await supabase
-                      .from("experience")
-                      .delete()
-                      .neq("id", "00000000-0000-0000-0000-000000000000");
-                    if (delErr) throw delErr;
-                    if (normalized.length > 0) {
-                      const { error: insErr } = await supabase.from("experience").insert(
-                        normalized.map((r, i) => ({
-                          role: r.role,
-                          company: r.company,
-                          description: r.description,
-                          start_year: r.start_year,
-                          end_year: r.end_year,
-                          tech_stack: r.tech_stack,
-                          is_visible: r.is_visible,
-                          sort_order: i,
-                        })),
-                      );
-                      if (insErr) throw insErr;
-                    }
-                  } else {
-                    const existingIds = new Set(experience.map((r) => r.id));
-                    for (let i = 0; i < normalized.length; i++) {
-                      const r = normalized[i];
-                      const payload = {
+                  await importPortfolioRows(
+                    "experience",
+                    experience,
+                    normalized.map((r, i) => ({
+                      id: r.id,
+                      payload: {
                         role: r.role,
                         company: r.company,
                         description: r.description,
@@ -804,20 +824,11 @@ export function AdminDashboard() {
                         end_year: r.end_year,
                         tech_stack: r.tech_stack,
                         is_visible: r.is_visible,
-                        sort_order: r.sort_order,
-                      };
-                      if (r.id && existingIds.has(r.id)) {
-                        const { error } = await supabase
-                          .from("experience")
-                          .update(payload)
-                          .eq("id", r.id);
-                        if (error) throw error;
-                      } else {
-                        const { error } = await supabase.from("experience").insert(payload);
-                        if (error) throw error;
-                      }
-                    }
-                  }
+                        sort_order: mode === "replace" ? i : r.sort_order,
+                      },
+                    })),
+                    mode,
+                  );
                   setBanner({
                     kind: "success",
                     text: `Imported ${normalized.length} experience entr${normalized.length === 1 ? "y" : "ies"}.`,
@@ -1104,35 +1115,12 @@ export function AdminDashboard() {
                 setBusy(true);
                 setBanner(null);
                 try {
-                  if (mode === "replace") {
-                    const { error: delErr } = await supabase
-                      .from("projects")
-                      .delete()
-                      .neq("id", "00000000-0000-0000-0000-000000000000");
-                    if (delErr) throw delErr;
-                    if (normalized.length > 0) {
-                      const { error: insErr } = await supabase.from("projects").insert(
-                        normalized.map((r, i) => ({
-                          title: r.title,
-                          subheading: r.subheading,
-                          description: r.description,
-                          category: r.category,
-                          tech_stack: r.tech_stack,
-                          live_url: r.live_url,
-                          github_url: r.github_url,
-                          project_year: r.project_year,
-                          image_url: r.image_url,
-                          is_visible: r.is_visible,
-                          sort_order: i,
-                        })),
-                      );
-                      if (insErr) throw insErr;
-                    }
-                  } else {
-                    const existingIds = new Set(projects.map((r) => r.id));
-                    for (let i = 0; i < normalized.length; i++) {
-                      const r = normalized[i];
-                      const payload = {
+                  await importPortfolioRows(
+                    "projects",
+                    projects,
+                    normalized.map((r, i) => ({
+                      id: r.id,
+                      payload: {
                         title: r.title,
                         subheading: r.subheading,
                         description: r.description,
@@ -1143,20 +1131,11 @@ export function AdminDashboard() {
                         project_year: r.project_year,
                         image_url: r.image_url,
                         is_visible: r.is_visible,
-                        sort_order: r.sort_order,
-                      };
-                      if (r.id && existingIds.has(r.id)) {
-                        const { error } = await supabase
-                          .from("projects")
-                          .update(payload)
-                          .eq("id", r.id);
-                        if (error) throw error;
-                      } else {
-                        const { error } = await supabase.from("projects").insert(payload);
-                        if (error) throw error;
-                      }
-                    }
-                  }
+                        sort_order: mode === "replace" ? i : r.sort_order,
+                      },
+                    })),
+                    mode,
+                  );
                   setBanner({
                     kind: "success",
                     text: `Imported ${normalized.length} project${normalized.length === 1 ? "" : "s"}.`,

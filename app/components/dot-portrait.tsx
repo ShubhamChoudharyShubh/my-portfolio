@@ -53,6 +53,7 @@ export function DotPortrait({ src }: { src?: string | null }) {
       const o = document.createElement("canvas");
       o.width = o.height = N;
       const x = o.getContext("2d")!;
+      x.clearRect(0, 0, N, N);
       x.drawImage(img, 0, 0, N, N);
       const d = x.getImageData(0, 0, N, N).data;
       dots = [];
@@ -61,9 +62,13 @@ export function DotPortrait({ src }: { src?: string | null }) {
           const k = (j * N + i) * 4;
           const r = d[k],
             g = d[k + 1],
-            b = d[k + 2];
+            b = d[k + 2],
+            a = d[k + 3];
+          // Skip transparent pixels so cutout PNG/WebP images never get a black background
+          if (a < 30) continue;
           const l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-          if (l > 0.97) continue;
+          // Skip white / near-white background pixels
+          if (l > 0.96) continue;
           dots.push({
             x: ((i + 0.5) / N) * S,
             y: ((j + 0.5) / N) * S,
@@ -252,11 +257,11 @@ export function DotPortrait({ src }: { src?: string | null }) {
   }, [src]);
 
   return (
-    <div ref={wrapperRef} className="w-full aspect-square">
+    <div ref={wrapperRef} className="w-full aspect-square bg-transparent border-0 shadow-none">
       <canvas
         ref={canvasRef}
-        className="touch-none cursor-crosshair rounded-2xl"
-        style={{ display: "block" }}
+        className="touch-none cursor-crosshair bg-transparent border-0 shadow-none outline-none"
+        style={{ display: "block", background: "transparent" }}
       />
     </div>
   );
